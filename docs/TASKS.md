@@ -2,12 +2,13 @@
 
 ## Context
 
-Local MCP server in Python with **FastMCP** and **stdio** transport that exposes two tools over the user's Instapaper account:
+Local MCP server in Python with **FastMCP** and **stdio** transport that exposes three tools over the user's Instapaper account:
 
 1. List unread articles.
-2. Add a new article.
+2. List archived articles.
+3. Add a new article.
 
-Nothing else: no tags, no folders, no archiving, no highlights.
+Nothing else: no tags, no folders, no archiving action (the tools only read the archive section, they never archive articles), no highlights.
 
 ### API details (Instapaper API v2)
 
@@ -22,6 +23,12 @@ Nothing else: no tags, no folders, no archiving, no highlights.
 - `offset`: integer, default 0.
 - Response: `{ "bookmarks": [Bookmark], "total": int }`.
 - Useful `Bookmark` fields: `id`, `url`, `title`, `description`, `progress.percentage` (0.0–1.0), `time`. `url`, `title` and `description` may be `null`.
+
+**List archived — `GET /bookmarks?section=archive`**
+- Same `limit` and `offset` (and same bounds) as `home`.
+- Same response: `{ "bookmarks": [Bookmark], "total": int }`.
+- Archived articles only; deleted articles do not appear in this section.
+- In the SDK: `client.bookmarks.list(section="archive", limit=..., offset=...)`.
 
 **Add — `POST /bookmarks`** (JSON)
 - Minimal body: `{ "url": "https://..." }`. `title` is optional (if it is not sent, Instapaper fetches it and the response takes longer).
@@ -136,6 +143,20 @@ Nothing else: no tags, no folders, no archiving, no highlights.
 - Document in the README how to store it: `uv run python -c "import keyring; keyring.set_password('instapaper-mcp', 'token', 'YOUR_TOKEN')"`.
 
 **Done when:** the server starts without `.env` if the token is in the Keychain.
+
+## Task 9 — Tool `list_archived_articles`
+
+- Goal: the user archives the articles they liked and wants to be able to get them back. The tool returns the archived (and not deleted) articles; deleted articles do not appear in the API's `archive` section.
+- Signature: `list_archived_articles(limit: int = 25, offset: int = 0) -> dict`.
+- Same validation (`1 <= limit <= 500`, `offset >= 0`), same compact shape `{"total", "articles": [{id, title, url, description, progress}]}` and same error handling (Task 5) as `list_unread_articles`.
+- Call the SDK with `section="archive"` (`client.bookmarks.list(*, section=..., limit=..., offset=...)` accepts `home`, `archive`, `liked`, `folder`, `tag`).
+- Docstring: explain that it returns the archived articles (the ones the user has read and kept for reference), paginated, how to use `offset`, and that it does not include unread ones (that is what `list_unread_articles` is for).
+- Avoid duplicated code: extract a helper shared with `list_unread_articles`.
+- Tests (no network, through FastMCP's in-memory client and the fixture in `tests/conftest.py`): happy path checking that `section=archive` is requested, empty list, `null` fields, `limit`/`offset` out of range, one error case (401). Check that `list_unread_articles` still does not ask for `archive` (no `section`, or `home`).
+- README: add the tool to the list of what the server does and an example prompt ("Which articles do I have archived in Instapaper?").
+- Out of scope: archiving articles, the `liked` section and folders.
+
+**Done when:** the tool returns the archived articles in the compact shape, and `uv run ruff check` and `uv run pytest` pass with no network.
 
 ---
 
