@@ -46,8 +46,32 @@ uv sync
    ```
 
 The server reads the token from the `INSTAPAPER_ACCESS_TOKEN` environment variable. If it
-is missing, `instapaper-mcp` exits with a readable message on stderr and status 1. The
-token is never written to logs or error messages.
+is unset or empty, it looks in the system keyring (see below). If neither has it,
+`instapaper-mcp` exits with a readable message on stderr and status 1. The token is never
+written to logs or error messages.
+
+### Alternative: keep the token in the macOS Keychain
+
+Instead of a `.env` file you can store the token in the macOS Keychain (via
+[`keyring`](https://pypi.org/project/keyring/), service `instapaper-mcp`, account `token`):
+
+```sh
+uv run python -c "import keyring; keyring.set_password('instapaper-mcp', 'token', 'YOUR_TOKEN')"
+```
+
+Then the server starts with no `.env` and no environment variable, so you can drop
+`--env-file .env` from the install commands below and the token is not copied into the
+client's configuration. Notes:
+
+- The environment variable wins: if `INSTAPAPER_ACCESS_TOKEN` is set, the Keychain is not
+  read.
+- The command above leaves the token in your shell history; to avoid that, run
+  `uv run python -c "import getpass, keyring; keyring.set_password('instapaper-mcp', 'token', getpass.getpass('Token: '))"`.
+- The first time the server reads it, macOS may ask you to allow access to the Keychain
+  item.
+- If no keyring backend is available (for example on a headless Linux box), the server
+  logs a warning on stderr and behaves as if there were no token.
+- To remove it: `uv run python -c "import keyring; keyring.delete_password('instapaper-mcp', 'token')"`.
 
 ## 2. Install it in your MCP client
 
@@ -133,14 +157,15 @@ uv run pytest        # tests
 ```
 
 The tests use FastMCP's in-memory client against a fake Instapaper API and block network
-access, so they need neither a token nor an internet connection.
+access, so they need neither a token nor an internet connection. The keyring is mocked,
+so they never read your real Keychain.
 
 Project layout:
 
 ```
 src/instapaper_mcp/
   server.py   # FastMCP server, the two tools and the main() entry point
-  config.py   # reads INSTAPAPER_ACCESS_TOKEN
+  config.py   # reads the token (INSTAPAPER_ACCESS_TOKEN, then the keyring)
   errors.py   # maps Instapaper API errors to ToolError messages
 tests/
 ```

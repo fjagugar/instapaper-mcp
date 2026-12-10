@@ -27,7 +27,7 @@ def get_client() -> Instapaper:
     Every tool reuses this single instance. Creating it makes no network request.
 
     Raises:
-        ConfigError: if ``INSTAPAPER_ACCESS_TOKEN`` is missing or empty.
+        ConfigError: if no token is found in ``INSTAPAPER_ACCESS_TOKEN`` or the keyring.
     """
     return Instapaper(load_token())
 
