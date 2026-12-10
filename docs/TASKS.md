@@ -1,78 +1,78 @@
-# Instapaper MCP — Tareas de implementación
+# Instapaper MCP — Implementation tasks
 
-## Contexto
+## Context
 
-Servidor MCP local en Python con **FastMCP** y transporte **stdio** que expone dos tools sobre la cuenta de Instapaper del usuario:
+Local MCP server in Python with **FastMCP** and **stdio** transport that exposes two tools over the user's Instapaper account:
 
-1. Listar los artículos pendientes de leer.
-2. Añadir un artículo nuevo.
+1. List unread articles.
+2. Add a new article.
 
-Nada más: sin tags, sin carpetas, sin archivar, sin highlights.
+Nothing else: no tags, no folders, no archiving, no highlights.
 
-### Datos de la API (Instapaper API v2)
+### API details (Instapaper API v2)
 
 - Base URL: `https://www.instapaper.com/api/2`
-- Auth: cabecera `Authorization: Bearer <INSTAPAPER_ACCESS_TOKEN>` (personal access token generado en https://www.instapaper.com/developers/applications).
-- SDK oficial de Python: paquete `instapaper-api` (import `from instapaper import Instapaper`). Repo: https://github.com/Instapaper/instapaper-api-python
-- Spec OpenAPI: https://www.instapaper.com/api/2/openapi.json
+- Auth: header `Authorization: Bearer <INSTAPAPER_ACCESS_TOKEN>` (personal access token generated at https://www.instapaper.com/developers/applications).
+- Official Python SDK: package `instapaper-api` (import `from instapaper import Instapaper`). Repo: https://github.com/Instapaper/instapaper-api-python
+- OpenAPI spec: https://www.instapaper.com/api/2/openapi.json
 
-**Listar pendientes — `GET /bookmarks`**
-- Sin `section` → por defecto `home` (= artículos sin leer).
-- `limit`: entero, por defecto 25, mín. 1, máx. 500.
-- `offset`: entero, por defecto 0.
-- Respuesta: `{ "bookmarks": [Bookmark], "total": int }`.
-- Campos útiles de `Bookmark`: `id`, `url`, `title`, `description`, `progress.percentage` (0.0–1.0), `time`. `url`, `title` y `description` pueden ser `null`.
+**List unread — `GET /bookmarks`**
+- Without `section` → defaults to `home` (= unread articles).
+- `limit`: integer, default 25, min 1, max 500.
+- `offset`: integer, default 0.
+- Response: `{ "bookmarks": [Bookmark], "total": int }`.
+- Useful `Bookmark` fields: `id`, `url`, `title`, `description`, `progress.percentage` (0.0–1.0), `time`. `url`, `title` and `description` may be `null`.
 
-**Añadir — `POST /bookmarks`** (JSON)
-- Cuerpo mínimo: `{ "url": "https://..." }`. `title` opcional (si no se envía, Instapaper lo busca y la respuesta tarda más).
-- Respuesta 200: el `Bookmark` creado.
-- Una URL ya guardada NO crea duplicado: se actualiza la existente y sube arriba de la lista.
+**Add — `POST /bookmarks`** (JSON)
+- Minimal body: `{ "url": "https://..." }`. `title` is optional (if it is not sent, Instapaper fetches it and the response takes longer).
+- 200 response: the created `Bookmark`.
+- A URL that is already saved does NOT create a duplicate: the existing one is updated and moves to the top of the list.
 
-**Errores**: cuerpo `{ "error": { "code": int, "message": str } }`. No hacer match sobre `message` (puede cambiar).
-- 400 argumento inválido · 401 token inválido · 403 aplicación suspendida o no aprobada · 429 límite de peticiones (reintentar más tarde) · 500 error inesperado.
+**Errors**: body `{ "error": { "code": int, "message": str } }`. Do not match on `message` (it may change).
+- 400 invalid argument · 401 invalid token · 403 application suspended or not approved · 429 rate limit (retry later) · 500 unexpected error.
 
-### Restricciones generales
+### General constraints
 
-- Python ≥ 3.11, gestionado con `uv`.
-- **Nunca escribir en stdout** (es el canal del protocolo MCP con stdio). Ningún `print()`; logs con `logging` a stderr.
-- El token nunca se escribe en logs, mensajes de error ni en el repositorio.
-- Type hints en todo y docstrings claras en las tools (es lo que lee el modelo para decidir cómo usarlas).
+- Python ≥ 3.11, managed with `uv`.
+- **Never write to stdout** (it is the MCP protocol channel with stdio). No `print()`; logs go through `logging` to stderr.
+- The token is never written to logs, error messages or the repository.
+- Type hints everywhere and clear docstrings on the tools (they are what the model reads to decide how to use them).
 
 ---
 
-## Tarea 1 — Montar el proyecto
+## Task 1 — Set up the project
 
 - `uv init --package instapaper-mcp`.
-- Dependencias: `fastmcp`, `instapaper-api`.
-- Dependencias de desarrollo: `pytest`, `ruff`.
-- Estructura:
+- Dependencies: `fastmcp`, `instapaper-api`.
+- Development dependencies: `pytest`, `ruff`.
+- Structure:
   ```
   src/instapaper_mcp/__init__.py
   src/instapaper_mcp/server.py
   tests/
   .env.example        # INSTAPAPER_ACCESS_TOKEN=
-  .gitignore          # incluye .env
+  .gitignore          # includes .env
   README.md
   ```
 
-**Hecho cuando:** `uv run python -c "import fastmcp, instapaper"` funciona y `uv run ruff check` pasa.
+**Done when:** `uv run python -c "import fastmcp, instapaper"` works and `uv run ruff check` passes.
 
-## Tarea 2 — Configuración y cliente
+## Task 2 — Configuration and client
 
-- Leer `INSTAPAPER_ACCESS_TOKEN` de las variables de entorno al arrancar.
-- Si falta o está vacía: terminar con un mensaje claro en stderr (p. ej. «Falta INSTAPAPER_ACCESS_TOKEN; genera uno en instapaper.com/developers/applications») y código de salida distinto de 0.
-- Crear una única instancia `Instapaper(token)` reutilizada por las tools.
-- Crear `mcp = FastMCP("instapaper")` en `server.py` y un `main()` que llame a `mcp.run()` (stdio).
-- Exponer `main` como script en `pyproject.toml` (`instapaper-mcp = "instapaper_mcp.server:main"`).
+- Read `INSTAPAPER_ACCESS_TOKEN` from the environment variables at startup.
+- If it is missing or empty: exit with a clear message on stderr (e.g. "INSTAPAPER_ACCESS_TOKEN is not set; generate a token at instapaper.com/developers/applications") and a non-zero exit code.
+- Create a single `Instapaper(token)` instance reused by the tools.
+- Create `mcp = FastMCP("instapaper")` in `server.py` and a `main()` that calls `mcp.run()` (stdio).
+- Expose `main` as a script in `pyproject.toml` (`instapaper-mcp = "instapaper_mcp.server:main"`).
 
-**Hecho cuando:** arrancar sin token da el error legible, sin traceback.
+**Done when:** starting without a token gives the readable error, with no traceback.
 
-## Tarea 3 — Tool `list_unread_articles`
+## Task 3 — Tool `list_unread_articles`
 
-- Firma: `list_unread_articles(limit: int = 25, offset: int = 0) -> dict`.
-- Validar `1 <= limit <= 500` y `offset >= 0`.
-- Llamar a la API sin `section` (sección `home`).
-- Devolver una forma compacta para no gastar contexto:
+- Signature: `list_unread_articles(limit: int = 25, offset: int = 0) -> dict`.
+- Validate `1 <= limit <= 500` and `offset >= 0`.
+- Call the API without `section` (`home` section).
+- Return a compact shape so as not to waste context:
   ```json
   {
     "total": 42,
@@ -81,64 +81,64 @@ Nada más: sin tags, sin carpetas, sin archivar, sin highlights.
     ]
   }
   ```
-- Docstring: explicar que devuelve los artículos pendientes de leer, paginados, y cómo usar `offset` para pedir más.
+- Docstring: explain that it returns the unread articles, paginated, and how to use `offset` to request more.
 
-**Hecho cuando:** devuelve la forma anterior y gestiona campos `null` sin romper.
+**Done when:** it returns the shape above and handles `null` fields without breaking.
 
-## Tarea 4 — Tool `add_article`
+## Task 4 — Tool `add_article`
 
-- Firma: `add_article(url: str, title: str | None = None) -> dict`.
-- Validar que `url` empieza por `http://` o `https://`; si no, `ToolError` con mensaje claro.
-- Llamar a `POST /bookmarks` con `url` y, si viene, `title`.
-- Devolver el artículo con la misma forma compacta que en la tarea 3.
-- Docstring: mencionar que si la URL ya existe no se duplica, se mueve arriba.
+- Signature: `add_article(url: str, title: str | None = None) -> dict`.
+- Validate that `url` starts with `http://` or `https://`; otherwise, `ToolError` with a clear message.
+- Call `POST /bookmarks` with `url` and, if given, `title`.
+- Return the article in the same compact shape as in task 3.
+- Docstring: mention that if the URL already exists it is not duplicated, it is moved to the top.
 
-**Hecho cuando:** añadir dos veces la misma URL no da error y devuelve el mismo `id`.
+**Done when:** adding the same URL twice gives no error and returns the same `id`.
 
-## Tarea 5 — Gestión de errores
+## Task 5 — Error handling
 
-- Capturar las excepciones del SDK (o los códigos HTTP) y convertirlas en `fastmcp.exceptions.ToolError` con mensajes útiles para el modelo:
-  - 401 → «Token de Instapaper inválido o revocado.»
-  - 403 → «La aplicación de Instapaper está suspendida o no aprobada.»
-  - 429 → «Límite de peticiones de Instapaper alcanzado; inténtalo más tarde.»
-  - 400 → «Petición inválida: <detalle sin datos sensibles>.»
-  - 500 / errores de red → «Error temporal de Instapaper; inténtalo de nuevo.»
-- Registrar el error en stderr con `logging` (sin el token).
+- Catch the SDK exceptions (or the HTTP codes) and turn them into `fastmcp.exceptions.ToolError` with messages that are useful to the model:
+  - 401 → "Instapaper token is invalid or revoked."
+  - 403 → "The Instapaper application is suspended or not approved."
+  - 429 → "Instapaper rate limit reached; try again later."
+  - 400 → "Invalid request: <detail without sensitive data>."
+  - 500 / network errors → "Temporary Instapaper error; try again."
+- Log the error to stderr with `logging` (without the token).
 
-**Hecho cuando:** no hay ningún `print()` en el código y cada código de error tiene su mensaje.
+**Done when:** there is no `print()` in the code and every error code has its message.
 
-## Tarea 6 — Tests
+## Task 6 — Tests
 
-- Mockear el cliente de Instapaper (sin red).
-- Probar las tools a través del cliente en memoria de FastMCP (`from fastmcp import Client`; `async with Client(mcp) as c: await c.call_tool(...)`).
-- Casos mínimos:
-  - listar: caso feliz, lista vacía, campos `null`, `limit` fuera de rango.
-  - añadir: caso feliz, con y sin `title`, URL inválida.
-  - errores: 401, 403, 429, 500.
-  - arranque sin token.
+- Mock the Instapaper client (no network).
+- Test the tools through FastMCP's in-memory client (`from fastmcp import Client`; `async with Client(mcp) as c: await c.call_tool(...)`).
+- Minimum cases:
+  - list: happy path, empty list, `null` fields, `limit` out of range.
+  - add: happy path, with and without `title`, invalid URL.
+  - errors: 401, 403, 429, 500.
+  - startup without a token.
 
-**Hecho cuando:** `uv run pytest` pasa sin conexión a internet.
+**Done when:** `uv run pytest` passes with no internet connection.
 
-## Tarea 7 — Prueba real, instalación y README
+## Task 7 — Real test, installation and README
 
-- Probar contra la cuenta real con `fastmcp dev src/instapaper_mcp/server.py` (MCP Inspector, transporte STDIO).
-- Instalar en Claude Code:
+- Test against the real account with `fastmcp dev src/instapaper_mcp/server.py` (MCP Inspector, STDIO transport).
+- Install in Claude Code:
   `fastmcp install claude-code src/instapaper_mcp/server.py --env-file .env`
-  (alternativa Claude Desktop: `fastmcp install claude-desktop ... --env-file .env`).
-- README con: qué hace, cómo generar el token, cómo instalar, cómo ejecutar tests, y aviso de que el token queda en la configuración del cliente.
+  (Claude Desktop alternative: `fastmcp install claude-desktop ... --env-file .env`).
+- README with: what it does, how to generate the token, how to install, how to run the tests, and a warning that the token is stored in the client's configuration.
 
-**Hecho cuando:** en Claude Code, «¿qué tengo pendiente en Instapaper?» devuelve la lista y «guarda https://example.com en Instapaper» lo añade.
+**Done when:** in Claude Code, "what do I have unread in Instapaper?" returns the list and "save https://example.com to Instapaper" adds it.
 
-## Tarea 8 (opcional) — Token en el Llavero de macOS
+## Task 8 (optional) — Token in the macOS Keychain
 
-- Añadir dependencia `keyring`.
-- Si `INSTAPAPER_ACCESS_TOKEN` no está definida, buscar `keyring.get_password("instapaper-mcp", "token")`.
-- Documentar en el README cómo guardarlo: `uv run python -c "import keyring; keyring.set_password('instapaper-mcp', 'token', 'TU_TOKEN')"`.
+- Add the `keyring` dependency.
+- If `INSTAPAPER_ACCESS_TOKEN` is not defined, look up `keyring.get_password("instapaper-mcp", "token")`.
+- Document in the README how to store it: `uv run python -c "import keyring; keyring.set_password('instapaper-mcp', 'token', 'YOUR_TOKEN')"`.
 
-**Hecho cuando:** el servidor arranca sin `.env` si el token está en el Llavero.
+**Done when:** the server starts without `.env` if the token is in the Keychain.
 
 ---
 
-## Paso manual previo (lo hace el usuario)
+## Manual prerequisite (done by the user)
 
-Generar el personal access token en https://www.instapaper.com/developers/applications → «Generate access token». Solo se muestra una vez: guardarlo en `.env` (o en el Llavero) al momento.
+Generate the personal access token at https://www.instapaper.com/developers/applications → "Generate access token". It is shown only once: save it in `.env` (or in the Keychain) right away.

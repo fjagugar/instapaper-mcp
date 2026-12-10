@@ -27,7 +27,7 @@ def load_token() -> str:
     token = os.environ.get(TOKEN_ENV_VAR, "").strip()
     if not token:
         raise ConfigError(
-            f"Falta {TOKEN_ENV_VAR}; genera uno en {TOKEN_HELP_URL} "
-            "y defínelo como variable de entorno (o en .env)."
+            f"{TOKEN_ENV_VAR} is not set; generate a token at {TOKEN_HELP_URL} "
+            "and set it as an environment variable (or in .env)."
         )
     return token
