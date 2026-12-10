@@ -3,19 +3,11 @@
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
 
 import pytest
 
 from instapaper_mcp import server
 from instapaper_mcp.config import TOKEN_ENV_VAR, ConfigError, load_token
-
-
-@pytest.fixture(autouse=True)
-def _clear_client_cache() -> Iterator[None]:
-    server.get_client.cache_clear()
-    yield
-    server.get_client.cache_clear()
 
 
 def test_load_token_reads_env(monkeypatch: pytest.MonkeyPatch) -> None:

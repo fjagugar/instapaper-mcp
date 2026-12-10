@@ -1,61 +1,44 @@
 """Tests for the list_unread_articles tool, through FastMCP's in-memory client (no network)."""
 
-import json
-from collections.abc import Callable
-from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from instapaper import HTTPRequest, HTTPResponse, Instapaper
 
-from instapaper_mcp import server
+from tests.conftest import FakeAPI, call_tool
 
 pytestmark = pytest.mark.anyio
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
+EMPTY_PAGE = {"total": 0, "bookmarks": []}
 
 
-def fake_client(payload: dict[str, Any], requests: list[HTTPRequest]) -> Callable[[], Instapaper]:
-    """Build a get_client replacement whose transport records requests and returns payload."""
+async def test_happy_path(fake_api: FakeAPI) -> None:
+    fake_api.respond_json(
+        {
+            "total": 42,
+            "bookmarks": [
+                {
+                    "id": 1,
+                    "url": "https://example.com/a",
+                    "title": "A",
+                    "description": "About A",
+                    "progress": {"percentage": 0.3, "timestamp": 1},
+                    "time": 1700000000,
+                    "liked": True,
+                },
+                {
+                    "id": 2,
+                    "url": "https://example.com/b",
+                    "title": "B",
+                    "description": "",
+                    "progress": {"percentage": 1.0, "timestamp": 2},
+                    "time": 1700000001,
+                },
+            ],
+        }
+    )
 
-    def transport(request: HTTPRequest) -> HTTPResponse:
-        requests.append(request)
-        return HTTPResponse(status=200, body=json.dumps(payload).encode())
-
-    client = Instapaper("test-token", transport=transport)
-    return lambda: client
-
-
-async def call(arguments: dict[str, Any]) -> dict[str, Any]:
-    async with Client(server.mcp) as client:
-        result = await client.call_tool("list_unread_articles", arguments)
-    return result.structured_content
-
-
-async def test_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests: list[HTTPRequest] = []
-    payload = {
-        "total": 42,
-        "bookmarks": [
-            {
-                "id": 1,
-                "url": "https://example.com/a",
-                "title": "A",
-                "description": "About A",
-                "progress": {"percentage": 0.3, "timestamp": 1},
-                "time": 1700000000,
-                "liked": True,
-            }
-        ],
-    }
-    monkeypatch.setattr(server, "get_client", fake_client(payload, requests))
-
-    result = await call({"limit": 10, "offset": 20})
+    result = await call_tool("list_unread_articles", {"limit": 10, "offset": 20})
 
     assert result == {
         "total": 42,
@@ -66,10 +49,17 @@ async def test_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
                 "url": "https://example.com/a",
                 "description": "About A",
                 "progress": 0.3,
-            }
+            },
+            {
+                "id": 2,
+                "title": "B",
+                "url": "https://example.com/b",
+                "description": "",
+                "progress": 1.0,
+            },
         ],
     }
-    (request,) = requests
+    (request,) = fake_api.requests
     url = urlparse(request.url)
     assert request.method == "GET"
     assert url.path.endswith("/bookmarks")
@@ -79,30 +69,65 @@ async def test_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "section" not in query
 
 
-async def test_null_fields(monkeypatch: pytest.MonkeyPatch) -> None:
-    payload = {
-        "total": 1,
-        "bookmarks": [{"id": 7, "url": None, "title": None, "description": None, "progress": None}],
-    }
-    monkeypatch.setattr(server, "get_client", fake_client(payload, []))
+async def test_defaults(fake_api: FakeAPI) -> None:
+    fake_api.respond_json(EMPTY_PAGE)
 
-    result = await call({})
+    await call_tool("list_unread_articles")
+
+    query = parse_qs(urlparse(fake_api.requests[0].url).query)
+    assert query.get("limit", ["25"]) == ["25"]
+    assert query.get("offset", ["0"]) == ["0"]
+
+
+async def test_empty_list(fake_api: FakeAPI) -> None:
+    fake_api.respond_json(EMPTY_PAGE)
+
+    assert await call_tool("list_unread_articles") == {"total": 0, "articles": []}
+
+
+async def test_null_fields(fake_api: FakeAPI) -> None:
+    fake_api.respond_json(
+        {
+            "total": 1,
+            "bookmarks": [
+                {"id": 7, "url": None, "title": None, "description": None, "progress": None}
+            ],
+        }
+    )
+
+    result = await call_tool("list_unread_articles")
 
     assert result["articles"] == [
         {"id": 7, "title": None, "url": None, "description": None, "progress": 0.0}
     ]
 
 
-async def test_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(server, "get_client", fake_client({"total": 0, "bookmarks": []}, []))
-    assert await call({}) == {"total": 0, "articles": []}
+async def test_missing_fields(fake_api: FakeAPI) -> None:
+    fake_api.respond_json({"total": 1, "bookmarks": [{"id": 8}]})
+
+    result = await call_tool("list_unread_articles")
+
+    assert result["articles"] == [
+        {"id": 8, "title": None, "url": None, "description": None, "progress": 0.0}
+    ]
 
 
-@pytest.mark.parametrize("arguments", [{"limit": 0}, {"limit": 501}, {"offset": -1}])
-async def test_invalid_arguments(monkeypatch: pytest.MonkeyPatch, arguments: dict) -> None:
-    requests: list[HTTPRequest] = []
-    monkeypatch.setattr(server, "get_client", fake_client({"total": 0, "bookmarks": []}, requests))
+@pytest.mark.parametrize("limit", [1, 500])
+async def test_limit_bounds_are_accepted(fake_api: FakeAPI, limit: int) -> None:
+    fake_api.respond_json(EMPTY_PAGE)
 
-    with pytest.raises(ToolError, match="limit|offset"):
-        await call(arguments)
-    assert requests == []
+    await call_tool("list_unread_articles", {"limit": limit})
+
+    assert parse_qs(urlparse(fake_api.requests[0].url).query)["limit"] == [str(limit)]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "match"),
+    [({"limit": 0}, "limit"), ({"limit": 501}, "limit"), ({"offset": -1}, "offset")],
+)
+async def test_out_of_range_arguments(fake_api: FakeAPI, arguments: dict, match: str) -> None:
+    fake_api.respond_json(EMPTY_PAGE)
+
+    with pytest.raises(ToolError, match=match):
+        await call_tool("list_unread_articles", arguments)
+    assert fake_api.requests == []
