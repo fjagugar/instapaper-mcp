@@ -79,6 +79,30 @@ def list_unread_articles(limit: int = 25, offset: int = 0) -> dict[str, Any]:
     }
 
 
+@mcp.tool
+def add_article(url: str, title: str | None = None) -> dict[str, Any]:
+    """Save a web page to the user's Instapaper unread list.
+
+    If the URL is already saved, no duplicate is created: the existing article is
+    updated and moved to the top of the unread list, and the same ``id`` is returned.
+
+    Args:
+        url: Full address of the page, starting with ``http://`` or ``https://``.
+        title: Optional title for the article. If omitted, Instapaper fetches it from
+            the page, which makes the call slower.
+
+    Returns:
+        The saved article: ``{"id", "title", "url", "description", "progress"}``,
+        the same shape as each item of ``list_unread_articles``. ``title``, ``url``
+        and ``description`` may be null.
+    """
+    url = url.strip()
+    if not url.lower().startswith(("http://", "https://")):
+        raise ToolError("url must start with http:// or https:// (e.g. https://example.com).")
+    bookmark = get_client().bookmarks.save(url, title=title or None)
+    return compact_bookmark(bookmark)
+
+
 def main() -> None:
     """Entry point: check the configuration, then serve MCP over stdio.
 
