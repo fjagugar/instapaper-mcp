@@ -1,22 +1,152 @@
 # instapaper-mcp
 
-Local MCP server (Python, [FastMCP](https://gofastmcp.com), stdio transport) that exposes two tools over your Instapaper account:
+Local [MCP](https://modelcontextprotocol.io) server, written in Python with
+[FastMCP](https://gofastmcp.com), that lets an MCP client such as Claude Code or Claude
+Desktop work with your [Instapaper](https://www.instapaper.com) account over the stdio
+transport.
 
-1. List unread articles.
-2. Add a new article.
+It exposes exactly two tools:
 
-> Work in progress: see [`docs/TASKS.md`](docs/TASKS.md) for the implementation plan.
+| Tool | What it does |
+| --- | --- |
+| `list_unread_articles(limit=25, offset=0)` | Lists your unread articles (the Instapaper "home" list), paginated. Returns `{"total", "articles": [{"id", "title", "url", "description", "progress"}]}`. |
+| `add_article(url, title=None)` | Saves a page to your unread list and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top and keeps its `id`. |
+
+That is all: no tags, folders, archiving or highlights. The server talks to the official
+[Instapaper API v2](https://www.instapaper.com/api/2/openapi.json) through the
+[`instapaper-api`](https://github.com/Instapaper/instapaper-api-python) SDK.
+
+Once it is installed, you can ask the client things like:
+
+- "What do I have pending in Instapaper?"
+- "Save https://example.com to Instapaper."
+
+## Requirements
+
+- [uv](https://docs.astral.sh/uv/) (it installs Python ≥ 3.11 and the dependencies for you).
+- An Instapaper account and a personal access token (see below).
+
+```sh
+git clone <this repository> instapaper-mcp
+cd instapaper-mcp
+uv sync
+```
+
+## 1. Generate your Instapaper token
+
+1. Go to <https://www.instapaper.com/developers/applications>.
+2. Click **Generate access token**.
+3. Copy it right away: **it is shown only once**.
+4. Put it in a `.env` file at the root of the repository (it is in `.gitignore`; never
+   commit it):
+
+   ```sh
+   cp .env.example .env
+   # edit .env so it reads: INSTAPAPER_ACCESS_TOKEN=<your token>
+   ```
+
+The server reads the token from the `INSTAPAPER_ACCESS_TOKEN` environment variable. If it
+is missing, `instapaper-mcp` exits with a readable message on stderr and status 1. The
+token is never written to logs or error messages.
+
+## 2. Install it in your MCP client
+
+Run these commands from the root of the repository.
+
+> **Note:** pass `--project .` to every `fastmcp install` command. Without it the client
+> launches the server outside this project's environment and it fails to start with
+> `ModuleNotFoundError: No module named 'instapaper'`. FastMCP turns `.` into an absolute
+> path, so do not move the repository afterwards (or reinstall if you do).
+
+### Claude Code
+
+```sh
+uv run fastmcp install claude-code src/instapaper_mcp/server.py \
+  --project . --env-file .env
+```
+
+This registers a server named `instapaper` with Claude Code (it calls `claude mcp add`
+for you). Check it with `claude mcp list`, then start a new Claude Code session; `/mcp`
+shows its status.
+
+If you prefer to register it by hand, the equivalent is:
+
+```sh
+claude mcp add instapaper \
+  --env INSTAPAPER_ACCESS_TOKEN=<your token> \
+  -- uv run --project "$(pwd)" instapaper-mcp
+```
+
+To remove it: `claude mcp remove instapaper`.
+
+### Claude Desktop
+
+```sh
+uv run fastmcp install claude-desktop src/instapaper_mcp/server.py \
+  --project . --env-file .env
+```
+
+Then fully quit and reopen Claude Desktop. The server is added to
+`claude_desktop_config.json` (on macOS, in `~/Library/Application Support/Claude/`).
+
+### Other clients
+
+`uv run fastmcp install mcp-json src/instapaper_mcp/server.py --project . --env-file .env`
+prints the JSON configuration to paste into any client that uses the standard
+`mcpServers` format.
+
+> ⚠️ **Your token ends up in the client's configuration.** `--env-file` (or `--env`)
+> copies the token, in plain text, into the client's config file: `~/.claude.json` for
+> Claude Code, `claude_desktop_config.json` for Claude Desktop. Treat those files as
+> secrets: do not commit, share or paste them anywhere. If the token leaks, revoke it at
+> <https://www.instapaper.com/developers/applications> and generate a new one, then
+> reinstall the server with the new token.
+
+## Trying it with the MCP Inspector
+
+To call the tools by hand against your account before (or instead of) installing:
+
+```sh
+set -a; source .env; set +a      # export INSTAPAPER_ACCESS_TOKEN in this shell
+uv run fastmcp dev inspector src/instapaper_mcp/server.py --project .
+```
+
+This opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) in your
+browser. Connect with the **STDIO** transport, then use **Tools → List Tools** and call
+`list_unread_articles` or `add_article`. If a tool answers that `INSTAPAPER_ACCESS_TOKEN`
+is missing, add it under **Environment Variables** in the Inspector's sidebar and
+reconnect.
+
+You can also run the server directly; it speaks MCP on stdin/stdout, so it waits silently
+for a client:
+
+```sh
+uv run --env-file .env instapaper-mcp
+```
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/) and Python ≥ 3.11.
-
 ```sh
-uv sync                    # install dependencies
-cp .env.example .env       # then fill in INSTAPAPER_ACCESS_TOKEN (never commit .env)
-uv run ruff check          # lint
-uv run pytest              # tests
+uv sync              # install dependencies, including dev ones
+uv run ruff check    # lint
+uv run pytest        # tests
 ```
+
+The tests use FastMCP's in-memory client against a fake Instapaper API and block network
+access, so they need neither a token nor an internet connection.
+
+Project layout:
+
+```
+src/instapaper_mcp/
+  server.py   # FastMCP server, the two tools and the main() entry point
+  config.py   # reads INSTAPAPER_ACCESS_TOKEN
+  errors.py   # maps Instapaper API errors to ToolError messages
+tests/
+```
+
+Rules the code follows: nothing is ever written to stdout (it is the MCP channel; logs go
+to stderr), and the token never appears in logs, error messages or the repository.
 
 ## License
 
