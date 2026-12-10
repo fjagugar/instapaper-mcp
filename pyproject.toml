@@ -1,0 +1,31 @@
+[project]
+name = "instapaper-mcp"
+version = "0.1.0"
+description = "MCP server (FastMCP, stdio) to list and add Instapaper articles"
+readme = "README.md"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Javier Aguadero", email = "fjagugar@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp>=4.2.8",
+    "instapaper-api>=1.1.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "T20"]
