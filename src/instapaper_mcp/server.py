@@ -13,6 +13,7 @@ from fastmcp.exceptions import ToolError
 from instapaper import Bookmark, Instapaper
 
 from instapaper_mcp.config import ConfigError, load_token
+from instapaper_mcp.errors import instapaper_errors
 
 logger = logging.getLogger("instapaper_mcp")
 
@@ -72,7 +73,8 @@ def list_unread_articles(limit: int = 25, offset: int = 0) -> dict[str, Any]:
         raise ToolError(f"limit must be between 1 and {MAX_LIMIT} (got {limit}).")
     if offset < 0:
         raise ToolError(f"offset must be 0 or greater (got {offset}).")
-    page = get_client().bookmarks.list(limit=limit, offset=offset)
+    with instapaper_errors("list bookmarks"):
+        page = get_client().bookmarks.list(limit=limit, offset=offset)
     return {
         "total": page.total,
         "articles": [compact_bookmark(bookmark) for bookmark in page.bookmarks],
@@ -99,7 +101,8 @@ def add_article(url: str, title: str | None = None) -> dict[str, Any]:
     url = url.strip()
     if not url.lower().startswith(("http://", "https://")):
         raise ToolError("url must start with http:// or https:// (e.g. https://example.com).")
-    bookmark = get_client().bookmarks.save(url, title=title or None)
+    with instapaper_errors("save bookmark"):
+        bookmark = get_client().bookmarks.save(url, title=title or None)
     return compact_bookmark(bookmark)
 
 
