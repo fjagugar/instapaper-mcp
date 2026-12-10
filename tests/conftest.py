@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+import keyring
 import pytest
 from fastmcp import Client
 from instapaper import HTTPRequest, HTTPResponse, Instapaper
@@ -45,8 +46,12 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _isolated_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Start each test with no token in the environment and no cached client."""
+    """Start each test with no token (environment or keyring) and no cached client.
+
+    The real keyring is never touched: ``keyring.get_password`` returns ``None``.
+    """
     monkeypatch.delenv(TOKEN_ENV_VAR, raising=False)
+    monkeypatch.setattr(keyring, "get_password", lambda service, username: None)
     _real_get_client.cache_clear()
     yield
     _real_get_client.cache_clear()

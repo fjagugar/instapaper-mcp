@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastmcp>=4.2.8",
     "instapaper-api>=1.1.0",
+    "keyring>=25.7.0",
 ]
 
 [project.scripts]
