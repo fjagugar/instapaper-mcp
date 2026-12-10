@@ -98,7 +98,7 @@ def add_article(url: str, title: str | None = None) -> dict[str, Any]:
     """
     url = url.strip()
     if not url.lower().startswith(("http://", "https://")):
-        raise ToolError("url debe empezar por http:// o https:// (p. ej. https://example.com).")
+        raise ToolError("url must start with http:// or https:// (e.g. https://example.com).")
     bookmark = get_client().bookmarks.save(url, title=title or None)
     return compact_bookmark(bookmark)
 
