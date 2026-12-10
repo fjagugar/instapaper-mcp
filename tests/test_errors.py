@@ -1,41 +1,22 @@
 """Tests for the mapping of Instapaper errors to ToolError (fake transport, no network)."""
 
-import json
 import logging
 from typing import Any
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from instapaper import HTTPRequest, HTTPResponse, Instapaper, InstapaperConnectionError
+from instapaper import HTTPRequest, HTTPResponse, InstapaperConnectionError
 
-from instapaper_mcp import server
+from instapaper_mcp.errors import (
+    MSG_BAD_REQUEST,
+    MSG_FORBIDDEN,
+    MSG_RATE_LIMITED,
+    MSG_TEMPORARY,
+    MSG_UNAUTHORIZED,
+)
+from tests.conftest import TEST_TOKEN, FakeAPI, call_tool
 
 pytestmark = pytest.mark.anyio
-
-TOKEN = "secret-test-token-123"
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-def use_status(monkeypatch: pytest.MonkeyPatch, status: int, message: str = "boom") -> None:
-    """Make every API call answer with ``status`` and the standard error body."""
-
-    def transport(request: HTTPRequest) -> HTTPResponse:
-        body = {"error": {"code": status, "message": message}}
-        return HTTPResponse(status=status, body=json.dumps(body).encode())
-
-    client = Instapaper(TOKEN, transport=transport)
-    monkeypatch.setattr(server, "get_client", lambda: client)
-
-
-async def call(tool: str, arguments: dict[str, Any]) -> Any:
-    async with Client(server.mcp) as client:
-        return await client.call_tool(tool, arguments)
-
 
 TOOLS = [
     ("list_unread_articles", {}),
@@ -47,58 +28,94 @@ TOOLS = [
 @pytest.mark.parametrize(
     ("status", "expected"),
     [
-        (401, "Invalid or revoked Instapaper token."),
-        (403, "The Instapaper application is suspended or not approved."),
-        (429, "Instapaper rate limit reached; try again later."),
-        (500, "Temporary Instapaper error; try again."),
-        (503, "Temporary Instapaper error; try again."),
+        (401, MSG_UNAUTHORIZED),
+        (403, MSG_FORBIDDEN),
+        (429, MSG_RATE_LIMITED),
+        (500, MSG_TEMPORARY),
+        (503, MSG_TEMPORARY),
     ],
 )
 async def test_status_messages(
-    monkeypatch: pytest.MonkeyPatch,
+    fake_api: FakeAPI,
     caplog: pytest.LogCaptureFixture,
     tool: str,
     arguments: dict[str, Any],
     status: int,
     expected: str,
 ) -> None:
-    use_status(monkeypatch, status)
+    fake_api.respond_error(status)
 
     with caplog.at_level(logging.ERROR, logger="instapaper_mcp"):
         with pytest.raises(ToolError) as excinfo:
-            await call(tool, arguments)
+            await call_tool(tool, arguments)
 
     assert str(excinfo.value) == expected
     assert f"status={status}" in caplog.text
-    assert TOKEN not in caplog.text
+    assert TEST_TOKEN not in caplog.text
 
 
-async def test_bad_request_includes_detail(monkeypatch: pytest.MonkeyPatch) -> None:
-    use_status(monkeypatch, 400, "Invalid url")
-
-    with pytest.raises(ToolError) as excinfo:
-        await call("add_article", {"url": "https://example.com"})
-
-    assert str(excinfo.value) == "Invalid request: Invalid url."
-
-
-async def test_bad_request_redacts_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
-    use_status(monkeypatch, 400, f"bad header Bearer {TOKEN}")
+async def test_status_decides_not_message(fake_api: FakeAPI) -> None:
+    """The message text from the API is not used to classify the error."""
+    fake_api.respond_error(401, "Rate limit exceeded")
 
     with pytest.raises(ToolError) as excinfo:
-        await call("list_unread_articles", {})
+        await call_tool("list_unread_articles")
 
-    assert TOKEN not in str(excinfo.value)
+    assert str(excinfo.value) == MSG_UNAUTHORIZED
 
 
-async def test_network_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    def transport(request: HTTPRequest) -> HTTPResponse:
+@pytest.mark.parametrize(("tool", "arguments"), TOOLS)
+async def test_bad_request_includes_detail(
+    fake_api: FakeAPI, tool: str, arguments: dict[str, Any]
+) -> None:
+    fake_api.respond_error(400, "Invalid url")
+
+    with pytest.raises(ToolError) as excinfo:
+        await call_tool(tool, arguments)
+
+    assert str(excinfo.value) == MSG_BAD_REQUEST.format(detail="Invalid url")
+
+
+async def test_bad_request_redacts_bearer(
+    fake_api: FakeAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake_api.respond_error(400, f"bad header Bearer {TEST_TOKEN}")
+
+    with caplog.at_level(logging.ERROR, logger="instapaper_mcp"):
+        with pytest.raises(ToolError) as excinfo:
+            await call_tool("list_unread_articles")
+
+    assert TEST_TOKEN not in str(excinfo.value)
+    assert TEST_TOKEN not in caplog.text
+
+
+async def test_network_error(fake_api: FakeAPI) -> None:
+    def unreachable(request: HTTPRequest) -> HTTPResponse:
         raise InstapaperConnectionError("Could not reach Instapaper: timed out")
 
-    client = Instapaper(TOKEN, transport=transport)
-    monkeypatch.setattr(server, "get_client", lambda: client)
+    fake_api.handler = unreachable
 
     with pytest.raises(ToolError) as excinfo:
-        await call("list_unread_articles", {})
+        await call_tool("list_unread_articles")
 
-    assert str(excinfo.value) == "Temporary Instapaper error; try again."
+    assert str(excinfo.value) == MSG_TEMPORARY
+
+
+@pytest.mark.parametrize(("tool", "arguments"), TOOLS)
+async def test_missing_token_at_call_time(tool: str, arguments: dict[str, Any]) -> None:
+    """Without a token (and no fake client) the tool fails cleanly, without network."""
+    with pytest.raises(ToolError, match="INSTAPAPER_ACCESS_TOKEN"):
+        await call_tool(tool, arguments)
+
+
+@pytest.mark.parametrize(("tool", "arguments"), TOOLS)
+async def test_tools_write_nothing_to_stdout(
+    fake_api: FakeAPI, capfd: pytest.CaptureFixture[str], tool: str, arguments: dict[str, Any]
+) -> None:
+    """stdout is the MCP channel: neither success nor failure may write to it."""
+    fake_api.respond_error(500)
+
+    with pytest.raises(ToolError):
+        await call_tool(tool, arguments)
+
+    assert capfd.readouterr().out == ""

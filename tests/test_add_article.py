@@ -1,60 +1,42 @@
 """Tests for the add_article tool, through FastMCP's in-memory client (no network)."""
 
-import json
-from collections.abc import Callable
-from typing import Any
-
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from instapaper import HTTPRequest, HTTPResponse, Instapaper
+from instapaper import HTTPRequest, HTTPResponse
 
-from instapaper_mcp import server
+from tests.conftest import FakeAPI, call_tool, json_response
 
 pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
+def save_api(fake_api: FakeAPI) -> FakeAPI:
+    """Make the fake API behave like ``POST /bookmarks``.
 
-
-def fake_client(requests: list[HTTPRequest]) -> Callable[[], Instapaper]:
-    """Build a get_client replacement that behaves like POST /bookmarks.
-
-    Saving a URL already saved returns the existing bookmark's id, as the API does.
+    Saving a URL already saved returns the existing bookmark's id, as the real API does.
     """
     ids: dict[str, int] = {}
 
-    def transport(request: HTTPRequest) -> HTTPResponse:
-        requests.append(request)
+    def handler(request: HTTPRequest) -> HTTPResponse:
         body = request.json()
         bookmark_id = ids.setdefault(body["url"], len(ids) + 100)
-        payload = {
-            "id": bookmark_id,
-            "url": body["url"],
-            "title": body.get("title"),
-            "description": None,
-            "progress": {"percentage": 0.0, "timestamp": 0},
-            "time": 1700000000,
-        }
-        return HTTPResponse(status=200, body=json.dumps(payload).encode())
+        return json_response(
+            {
+                "id": bookmark_id,
+                "url": body["url"],
+                "title": body.get("title"),
+                "description": None,
+                "progress": {"percentage": 0.0, "timestamp": 0},
+                "time": 1700000000,
+            }
+        )
 
-    client = Instapaper("test-token", transport=transport)
-    return lambda: client
-
-
-async def call(arguments: dict[str, Any]) -> dict[str, Any]:
-    async with Client(server.mcp) as client:
-        result = await client.call_tool("add_article", arguments)
-    return result.structured_content
+    fake_api.handler = handler
+    return fake_api
 
 
-async def test_add_with_title(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests: list[HTTPRequest] = []
-    monkeypatch.setattr(server, "get_client", fake_client(requests))
-
-    result = await call({"url": "https://example.com/a", "title": "A"})
+async def test_add_with_title(save_api: FakeAPI) -> None:
+    result = await call_tool("add_article", {"url": "https://example.com/a", "title": "A"})
 
     assert result == {
         "id": 100,
@@ -63,36 +45,37 @@ async def test_add_with_title(monkeypatch: pytest.MonkeyPatch) -> None:
         "description": None,
         "progress": 0.0,
     }
-    (request,) = requests
+    (request,) = save_api.requests
     assert request.method == "POST"
     assert request.url.endswith("/bookmarks")
     assert request.json() == {"url": "https://example.com/a", "title": "A"}
 
 
-async def test_add_without_title(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests: list[HTTPRequest] = []
-    monkeypatch.setattr(server, "get_client", fake_client(requests))
-
-    result = await call({"url": "http://example.com/b"})
+@pytest.mark.parametrize("arguments", [{}, {"title": None}, {"title": ""}])
+async def test_add_without_title(save_api: FakeAPI, arguments: dict) -> None:
+    result = await call_tool("add_article", {"url": "http://example.com/b", **arguments})
 
     assert result["title"] is None
-    assert requests[0].json() == {"url": "http://example.com/b"}
+    assert save_api.requests[0].json() == {"url": "http://example.com/b"}
 
 
-async def test_same_url_twice_returns_same_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(server, "get_client", fake_client([]))
+async def test_url_is_stripped(save_api: FakeAPI) -> None:
+    await call_tool("add_article", {"url": "  https://example.com/c \n"})
 
-    first = await call({"url": "https://example.com/a"})
-    second = await call({"url": "https://example.com/a"})
+    assert save_api.requests[0].json() == {"url": "https://example.com/c"}
+
+
+async def test_same_url_twice_returns_same_id(save_api: FakeAPI) -> None:
+    first = await call_tool("add_article", {"url": "https://example.com/a"})
+    second = await call_tool("add_article", {"url": "https://example.com/a"})
 
     assert first["id"] == second["id"]
 
 
-@pytest.mark.parametrize("url", ["example.com", "ftp://example.com", "", "javascript:alert(1)"])
-async def test_invalid_url(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
-    requests: list[HTTPRequest] = []
-    monkeypatch.setattr(server, "get_client", fake_client(requests))
-
+@pytest.mark.parametrize(
+    "url", ["example.com", "ftp://example.com", "", "   ", "javascript:alert(1)"]
+)
+async def test_invalid_url(save_api: FakeAPI, url: str) -> None:
     with pytest.raises(ToolError, match="http"):
-        await call({"url": url})
-    assert requests == []
+        await call_tool("add_article", {"url": url})
+    assert save_api.requests == []
