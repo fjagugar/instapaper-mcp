@@ -69,9 +69,9 @@ def list_unread_articles(limit: int = 25, offset: int = 0) -> dict[str, Any]:
         ``progress`` is the fraction already read, from 0.0 to 1.0.
     """
     if not 1 <= limit <= MAX_LIMIT:
-        raise ToolError(f"limit debe estar entre 1 y {MAX_LIMIT} (recibido: {limit}).")
+        raise ToolError(f"limit must be between 1 and {MAX_LIMIT} (got {limit}).")
     if offset < 0:
-        raise ToolError(f"offset debe ser 0 o mayor (recibido: {offset}).")
+        raise ToolError(f"offset must be 0 or greater (got {offset}).")
     page = get_client().bookmarks.list(limit=limit, offset=offset)
     return {
         "total": page.total,
