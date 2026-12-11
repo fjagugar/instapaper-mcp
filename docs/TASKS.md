@@ -2,13 +2,14 @@
 
 ## Context
 
-Local MCP server in Python with **FastMCP** and **stdio** transport that exposes three tools over the user's Instapaper account:
+Local MCP server in Python with **FastMCP** and **stdio** transport that exposes four tools over the user's Instapaper account:
 
 1. List unread articles.
 2. List archived articles.
-3. Add a new article.
+3. Add a new article, optionally with tags.
+4. Add tags to an article that is already saved.
 
-Nothing else: no tags, no folders, no archiving action (the tools only read the archive section, they never archive articles), no highlights.
+Nothing else: no folders, no archiving action (the tools only read the archive section, they never archive articles), no highlights. Tags can only be added: removing tags, renaming tags and listing articles by tag are out of scope.
 
 ### API details (Instapaper API v2)
 
@@ -157,6 +158,20 @@ Nothing else: no tags, no folders, no archiving action (the tools only read the 
 - Out of scope: archiving articles, the `liked` section and folders.
 
 **Done when:** the tool returns the archived articles in the compact shape, and `uv run ruff check` and `uv run pytest` pass with no network.
+
+## Task 10 — Tags on articles
+
+- Goal: let the user tag an article when saving it, and add tags to an article that is already saved.
+- SDK: `client.bookmarks.save(url, *, title=..., tags=[names])` sends `"tags": [{"name": ...}]` in `POST /bookmarks`; `client.bookmarks.update_tags(bookmark_id, add=[names])` calls `POST /bookmarks/{id}/tags` with `{"add_tags": [{"name": ...}]}` and returns `TagChanges(tags, created_tags)`. Tags that don't exist are created.
+- Compact shape: add `"tags": [<tag names>]` (`[]` when none) to every article returned by the listing tools and `add_article`.
+- `add_article(url, title=None, tags: list[str] | None = None)`: normalize names (strip, drop empties, de-duplicate keeping order); send `tags` only if some name is left. If the URL is already saved, the tags are applied to the existing article.
+- New tool `add_tags_to_article(article_id: int, tags: list[str]) -> dict`: validate `article_id > 0` and at least one non-empty tag (same normalization, shared helper), otherwise `ToolError`. Returns `{"article_id", "tags": [all tag names after the change], "created_tags": [names of new tags]}`. It only adds tags, never removes them.
+- Errors as in Task 5, plus: a 404 from `add_tags_to_article` → "Article not found: check the article id." (other tools keep the generic message).
+- Tests (no network, in-memory client, `tests/conftest.py` fixture): request body with and without `tags`, normalization, `POST /bookmarks/{id}/tags` body, `tags`/`created_tags` in the result, empty tag list, invalid id, 401 and 404, and `tags` in the listings (`[]` for bookmarks without tags).
+- README: the new tool, the `tags` parameter and example prompts ("Save https://example.com to Instapaper with the tags python and ai", "Tag article 123 in Instapaper with to-review").
+- Out of scope: removing or renaming tags, listing articles by tag.
+
+**Done when:** both ways of tagging work and return tags, and `uv run ruff check` and `uv run pytest` pass with no network.
 
 ---
 

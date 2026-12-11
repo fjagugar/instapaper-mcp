@@ -44,6 +44,7 @@ async def test_add_with_title(save_api: FakeAPI) -> None:
         "url": "https://example.com/a",
         "description": None,
         "progress": 0.0,
+        "tags": [],
     }
     (request,) = save_api.requests
     assert request.method == "POST"

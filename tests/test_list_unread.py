@@ -25,6 +25,10 @@ async def test_happy_path(fake_api: FakeAPI) -> None:
                     "progress": {"percentage": 0.3, "timestamp": 1},
                     "time": 1700000000,
                     "liked": True,
+                    "tags": [
+                        {"id": 5, "name": "python", "slug": "python", "count": 3},
+                        {"id": 6, "name": "ai", "slug": "ai", "count": 1},
+                    ],
                 },
                 {
                     "id": 2,
@@ -49,6 +53,7 @@ async def test_happy_path(fake_api: FakeAPI) -> None:
                 "url": "https://example.com/a",
                 "description": "About A",
                 "progress": 0.3,
+                "tags": ["python", "ai"],
             },
             {
                 "id": 2,
@@ -56,6 +61,7 @@ async def test_happy_path(fake_api: FakeAPI) -> None:
                 "url": "https://example.com/b",
                 "description": "",
                 "progress": 1.0,
+                "tags": [],
             },
         ],
     }
@@ -98,7 +104,7 @@ async def test_null_fields(fake_api: FakeAPI) -> None:
     result = await call_tool("list_unread_articles")
 
     assert result["articles"] == [
-        {"id": 7, "title": None, "url": None, "description": None, "progress": 0.0}
+        {"id": 7, "title": None, "url": None, "description": None, "progress": 0.0, "tags": []}
     ]
 
 
@@ -108,7 +114,7 @@ async def test_missing_fields(fake_api: FakeAPI) -> None:
     result = await call_tool("list_unread_articles")
 
     assert result["articles"] == [
-        {"id": 8, "title": None, "url": None, "description": None, "progress": 0.0}
+        {"id": 8, "title": None, "url": None, "description": None, "progress": 0.0, "tags": []}
     ]
 
 
