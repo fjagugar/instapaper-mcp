@@ -16,6 +16,7 @@ from instapaper import (
     BadRequestError,
     InstapaperConnectionError,
     InstapaperError,
+    NotFoundError,
     PermissionDeniedError,
     RateLimitError,
     ServerError,
@@ -27,6 +28,7 @@ logger = logging.getLogger("instapaper_mcp")
 
 MSG_UNAUTHORIZED = "Invalid or revoked Instapaper token."
 MSG_FORBIDDEN = "The Instapaper application is suspended or not approved."
+MSG_NOT_FOUND = "Article not found: check the article id."
 MSG_RATE_LIMITED = "Instapaper rate limit reached; try again later."
 MSG_TEMPORARY = "Temporary Instapaper error; try again."
 MSG_BAD_REQUEST = "Invalid request: {detail}."
@@ -43,11 +45,16 @@ def _safe_detail(message: str) -> str:
     return detail or "invalid argument"
 
 
-def to_tool_error(exc: InstapaperError | ConfigError) -> ToolError:
+def to_tool_error(exc: InstapaperError | ConfigError, not_found: str | None = None) -> ToolError:
     """Map an SDK (or configuration) error to a ``ToolError`` with a useful message.
 
     Classification uses the exception type and HTTP status, never the server's message
     text, which may change.
+
+    Args:
+        exc: The error to map.
+        not_found: Message for a 404, for calls where it has a clear meaning (e.g. an
+            unknown article id). Without it a 404 is reported like any other status.
     """
     if isinstance(exc, ConfigError):
         return ToolError(str(exc))
@@ -55,6 +62,8 @@ def to_tool_error(exc: InstapaperError | ConfigError) -> ToolError:
         return ToolError(MSG_UNAUTHORIZED)
     if isinstance(exc, PermissionDeniedError):
         return ToolError(MSG_FORBIDDEN)
+    if isinstance(exc, NotFoundError) and not_found:
+        return ToolError(not_found)
     if isinstance(exc, RateLimitError):
         return ToolError(MSG_RATE_LIMITED)
     if isinstance(exc, BadRequestError):
@@ -70,11 +79,12 @@ def to_tool_error(exc: InstapaperError | ConfigError) -> ToolError:
 
 
 @contextmanager
-def instapaper_errors(action: str) -> Iterator[None]:
+def instapaper_errors(action: str, not_found: str | None = None) -> Iterator[None]:
     """Run an Instapaper call, re-raising its errors as ``ToolError``.
 
     Args:
         action: Short description of the call, for the log line (e.g. ``"list bookmarks"``).
+        not_found: Message to use when the API answers 404 (see ``to_tool_error``).
 
     Raises:
         ToolError: for any ``InstapaperError`` or ``ConfigError`` raised inside the block.
@@ -90,4 +100,4 @@ def instapaper_errors(action: str) -> Iterator[None]:
             status,
             _safe_detail(str(exc)),
         )
-        raise to_tool_error(exc) from exc
+        raise to_tool_error(exc, not_found) from exc

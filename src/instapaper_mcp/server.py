@@ -13,7 +13,7 @@ from fastmcp.exceptions import ToolError
 from instapaper import Bookmark, Instapaper
 
 from instapaper_mcp.config import ConfigError, load_token
-from instapaper_mcp.errors import instapaper_errors
+from instapaper_mcp.errors import MSG_NOT_FOUND, instapaper_errors
 
 logger = logging.getLogger("instapaper_mcp")
 
@@ -39,7 +39,8 @@ def compact_bookmark(bookmark: Bookmark) -> dict[str, Any]:
     """Reduce a bookmark to the few fields the model needs, to save context.
 
     ``title``, ``url`` and ``description`` may be ``None``; ``progress`` is a float
-    from 0.0 (not started) to 1.0 (finished).
+    from 0.0 (not started) to 1.0 (finished); ``tags`` is the list of tag names
+    (empty when the article has none).
     """
     return {
         "id": bookmark.id,
@@ -47,7 +48,21 @@ def compact_bookmark(bookmark: Bookmark) -> dict[str, Any]:
         "url": bookmark.url,
         "description": bookmark.description,
         "progress": bookmark.progress.percentage,
+        "tags": [tag.name for tag in bookmark.tags],
     }
+
+
+def normalize_tag_names(tags: list[str] | None) -> list[str]:
+    """Strip each tag name, drop empty ones and remove duplicates, keeping the order.
+
+    Returns an empty list when ``tags`` is ``None`` or has no non-empty name.
+    """
+    names: list[str] = []
+    for tag in tags or []:
+        name = tag.strip()
+        if name and name not in names:
+            names.append(name)
+    return names
 
 
 def list_bookmarks_page(section: str | None, limit: int, offset: int) -> dict[str, Any]:
@@ -88,8 +103,9 @@ def list_unread_articles(limit: int = 25, offset: int = 0) -> dict[str, Any]:
 
     Returns:
         ``{"total": int, "articles": [{"id", "title", "url", "description",
-        "progress"}]}``. ``title``, ``url`` and ``description`` may be null;
-        ``progress`` is the fraction already read, from 0.0 to 1.0.
+        "progress", "tags"}]}``. ``title``, ``url`` and ``description`` may be null;
+        ``progress`` is the fraction already read, from 0.0 to 1.0; ``tags`` is the
+        list of the article's tag names (empty if it has none).
     """
     return list_bookmarks_page(None, limit, offset)
 
@@ -114,36 +130,75 @@ def list_archived_articles(limit: int = 25, offset: int = 0) -> dict[str, Any]:
 
     Returns:
         ``{"total": int, "articles": [{"id", "title", "url", "description",
-        "progress"}]}``, the same shape as ``list_unread_articles``. ``title``, ``url``
-        and ``description`` may be null; ``progress`` is the fraction read, from 0.0
-        to 1.0.
+        "progress", "tags"}]}``, the same shape as ``list_unread_articles``. ``title``,
+        ``url`` and ``description`` may be null; ``progress`` is the fraction read, from
+        0.0 to 1.0; ``tags`` is the list of tag names (empty if none).
     """
     return list_bookmarks_page("archive", limit, offset)
 
 
 @mcp.tool
-def add_article(url: str, title: str | None = None) -> dict[str, Any]:
-    """Save a web page to the user's Instapaper unread list.
+def add_article(
+    url: str, title: str | None = None, tags: list[str] | None = None
+) -> dict[str, Any]:
+    """Save a web page to the user's Instapaper unread list, optionally tagging it.
 
     If the URL is already saved, no duplicate is created: the existing article is
     updated and moved to the top of the unread list, and the same ``id`` is returned.
+    Any ``tags`` given are then applied to that existing article.
 
     Args:
         url: Full address of the page, starting with ``http://`` or ``https://``.
         title: Optional title for the article. If omitted, Instapaper fetches it from
             the page, which makes the call slower.
+        tags: Optional tag names to put on the article (e.g. ``["python", "ai"]``).
+            Tags that don't exist yet are created. Names are trimmed; empty and
+            repeated names are ignored.
 
     Returns:
-        The saved article: ``{"id", "title", "url", "description", "progress"}``,
-        the same shape as each item of ``list_unread_articles``. ``title``, ``url``
-        and ``description`` may be null.
+        The saved article: ``{"id", "title", "url", "description", "progress",
+        "tags"}``, the same shape as each item of ``list_unread_articles``. ``title``,
+        ``url`` and ``description`` may be null; ``tags`` is the list of tag names.
     """
     url = url.strip()
     if not url.lower().startswith(("http://", "https://")):
         raise ToolError("url must start with http:// or https:// (e.g. https://example.com).")
+    tag_names = normalize_tag_names(tags)
     with instapaper_errors("save bookmark"):
-        bookmark = get_client().bookmarks.save(url, title=title or None)
+        bookmark = get_client().bookmarks.save(url, title=title or None, tags=tag_names or None)
     return compact_bookmark(bookmark)
+
+
+@mcp.tool
+def add_tags_to_article(article_id: int, tags: list[str]) -> dict[str, Any]:
+    """Add tags to an article already saved in Instapaper.
+
+    Only adds tags: the article's existing tags are kept and none are ever removed.
+    Tags that don't exist yet are created. Names are trimmed; empty and repeated names
+    are ignored.
+
+    Args:
+        article_id: The article's ``id``, as returned by ``list_unread_articles``,
+            ``list_archived_articles`` or ``add_article``.
+        tags: Tag names to add (e.g. ``["to-review"]``); at least one non-empty name.
+
+    Returns:
+        ``{"article_id": int, "tags": [...], "created_tags": [...]}``: ``tags`` holds
+        the names of all the article's tags after the change, and ``created_tags`` the
+        names of the tags that did not exist before and were created by this call.
+    """
+    if article_id <= 0:
+        raise ToolError(f"article_id must be a positive integer (got {article_id}).")
+    tag_names = normalize_tag_names(tags)
+    if not tag_names:
+        raise ToolError("tags must contain at least one non-empty tag name.")
+    with instapaper_errors("tag bookmark", not_found=MSG_NOT_FOUND):
+        changes = get_client().bookmarks.update_tags(article_id, add=tag_names)
+    return {
+        "article_id": article_id,
+        "tags": [tag.name for tag in changes.tags],
+        "created_tags": [tag.name for tag in changes.created_tags],
+    }
 
 
 def main() -> None:

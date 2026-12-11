@@ -41,6 +41,7 @@ async def test_happy_path(fake_api: FakeAPI) -> None:
                 "url": "https://example.com/read",
                 "description": "Worth keeping",
                 "progress": 1.0,
+                "tags": [],
             }
         ],
     }
@@ -93,7 +94,7 @@ async def test_null_fields(fake_api: FakeAPI) -> None:
     result = await call_tool("list_archived_articles")
 
     assert result["articles"] == [
-        {"id": 7, "title": None, "url": None, "description": None, "progress": 0.0}
+        {"id": 7, "title": None, "url": None, "description": None, "progress": 0.0, "tags": []}
     ]
 
 

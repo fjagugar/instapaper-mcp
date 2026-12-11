@@ -5,16 +5,17 @@ Local [MCP](https://modelcontextprotocol.io) server, written in Python with
 Desktop work with your [Instapaper](https://www.instapaper.com) account over the stdio
 transport.
 
-It exposes exactly three tools:
+It exposes exactly four tools:
 
 | Tool | What it does |
 | --- | --- |
-| `list_unread_articles(limit=25, offset=0)` | Lists your unread articles (the Instapaper "home" list), paginated. Returns `{"total", "articles": [{"id", "title", "url", "description", "progress"}]}`. |
+| `list_unread_articles(limit=25, offset=0)` | Lists your unread articles (the Instapaper "home" list), paginated. Returns `{"total", "articles": [{"id", "title", "url", "description", "progress", "tags"}]}`, where `tags` is the list of tag names. |
 | `list_archived_articles(limit=25, offset=0)` | Lists the articles you have archived (read and kept for reference), paginated, in the same compact shape. Deleted articles are not included, and neither are unread ones. |
-| `add_article(url, title=None)` | Saves a page to your unread list and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top and keeps its `id`. |
+| `add_article(url, title=None, tags=None)` | Saves a page to your unread list, optionally with tags (created if they don't exist), and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top, keeps its `id` and gets the tags. |
+| `add_tags_to_article(article_id, tags)` | Adds tags to an article already saved (the `id` from the other tools), creating any tag that doesn't exist. It never removes tags. Returns `{"article_id", "tags", "created_tags"}`. |
 
-That is all: no tags, folders or highlights, and no way to archive an article (archived
-ones can only be listed). The server talks to the official [Instapaper API v2](https://www.instapaper.com/api/2/openapi.json) through the
+That is all: no folders or highlights, no way to archive an article (archived ones can
+only be listed), and tags can only be added (not removed, renamed or used to filter). The server talks to the official [Instapaper API v2](https://www.instapaper.com/api/2/openapi.json) through the
 [`instapaper-api`](https://github.com/Instapaper/instapaper-api-python) SDK.
 
 Once it is installed, you can ask the client things like:
@@ -22,6 +23,8 @@ Once it is installed, you can ask the client things like:
 - "What do I have pending in Instapaper?"
 - "Which articles do I have archived in Instapaper?"
 - "Save https://example.com to Instapaper."
+- "Save https://example.com to Instapaper with the tags python and ai."
+- "Tag article 123 in Instapaper with to-review."
 
 ## Requirements
 
@@ -139,7 +142,7 @@ uv run fastmcp dev inspector src/instapaper_mcp/server.py --project .
 
 This opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) in your
 browser. Connect with the **STDIO** transport, then use **Tools → List Tools** and call
-`list_unread_articles`, `list_archived_articles` or `add_article`. If a tool answers that
+`list_unread_articles`, `list_archived_articles`, `add_article` or `add_tags_to_article`. If a tool answers that
 `INSTAPAPER_ACCESS_TOKEN` is missing, add it under **Environment Variables** in the Inspector's sidebar and
 reconnect.
 
@@ -166,7 +169,7 @@ Project layout:
 
 ```
 src/instapaper_mcp/
-  server.py   # FastMCP server, the three tools and the main() entry point
+  server.py   # FastMCP server, the four tools and the main() entry point
   config.py   # reads the token (INSTAPAPER_ACCESS_TOKEN, then the keyring)
   errors.py   # maps Instapaper API errors to ToolError messages
 tests/

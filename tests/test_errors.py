@@ -21,6 +21,7 @@ pytestmark = pytest.mark.anyio
 TOOLS = [
     ("list_unread_articles", {}),
     ("add_article", {"url": "https://example.com"}),
+    ("add_tags_to_article", {"article_id": 1, "tags": ["x"]}),
 ]
 
 

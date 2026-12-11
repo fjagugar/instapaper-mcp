@@ -1,7 +1,7 @@
 [project]
 name = "instapaper-mcp"
 version = "0.1.0"
-description = "MCP server (FastMCP, stdio) to list and add Instapaper articles"
+description = "MCP server (FastMCP, stdio) to list, add and tag Instapaper articles"
 readme = "README.md"
 license-files = ["LICENSE"]
 authors = [
