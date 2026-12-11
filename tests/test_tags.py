@@ -106,12 +106,25 @@ async def test_add_tags_happy_path(tag_api: FakeAPI) -> None:
     assert result == {
         "article_id": 123,
         "tags": ["reading", "to-review"],
-        "created_tags": ["to-review"],
     }
     (request,) = tag_api.requests
     assert request.method == "POST"
     assert request.url.endswith("/bookmarks/123/tags")
     assert request.json() == {"add_tags": [{"name": "reading"}, {"name": "to-review"}]}
+
+
+async def test_add_tags_ignores_api_created_tags(fake_api: FakeAPI) -> None:
+    """The real API lists every added tag in ``created_tags``, even existing ones."""
+    existing = [tag(1, "reading"), tag(2, "python")]
+    fake_api.handler = lambda request: json_response(
+        {"tags": [*existing, tag(3, "ai")], "created_tags": existing},
+    )
+
+    result = await call_tool(
+        "add_tags_to_article", {"article_id": 5, "tags": ["reading", "python"]}
+    )
+
+    assert result == {"article_id": 5, "tags": ["reading", "python", "ai"]}
 
 
 async def test_add_tags_normalizes_names(tag_api: FakeAPI) -> None:

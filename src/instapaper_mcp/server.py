@@ -183,9 +183,8 @@ def add_tags_to_article(article_id: int, tags: list[str]) -> dict[str, Any]:
         tags: Tag names to add (e.g. ``["to-review"]``); at least one non-empty name.
 
     Returns:
-        ``{"article_id": int, "tags": [...], "created_tags": [...]}``: ``tags`` holds
-        the names of all the article's tags after the change, and ``created_tags`` the
-        names of the tags that did not exist before and were created by this call.
+        ``{"article_id": int, "tags": [...]}``: ``tags`` holds the names of all the
+        article's tags after the change.
     """
     if article_id <= 0:
         raise ToolError(f"article_id must be a positive integer (got {article_id}).")
@@ -197,7 +196,6 @@ def add_tags_to_article(article_id: int, tags: list[str]) -> dict[str, Any]:
     return {
         "article_id": article_id,
         "tags": [tag.name for tag in changes.tags],
-        "created_tags": [tag.name for tag in changes.created_tags],
     }
 
 

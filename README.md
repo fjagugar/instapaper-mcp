@@ -12,7 +12,7 @@ It exposes exactly four tools:
 | `list_unread_articles(limit=25, offset=0)` | Lists your unread articles (the Instapaper "home" list), paginated. Returns `{"total", "articles": [{"id", "title", "url", "description", "progress", "tags"}]}`, where `tags` is the list of tag names. |
 | `list_archived_articles(limit=25, offset=0)` | Lists the articles you have archived (read and kept for reference), paginated, in the same compact shape. Deleted articles are not included, and neither are unread ones. |
 | `add_article(url, title=None, tags=None)` | Saves a page to your unread list, optionally with tags (created if they don't exist), and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top, keeps its `id` and gets the tags. |
-| `add_tags_to_article(article_id, tags)` | Adds tags to an article already saved (the `id` from the other tools), creating any tag that doesn't exist. It never removes tags. Returns `{"article_id", "tags", "created_tags"}`. |
+| `add_tags_to_article(article_id, tags)` | Adds tags to an article already saved (the `id` from the other tools), creating any tag that doesn't exist. It never removes tags. Returns `{"article_id", "tags"}`, where `tags` lists all the article's tags after the change. |
 
 That is all: no folders or highlights, no way to archive an article (archived ones can
 only be listed), and tags can only be added (not removed, renamed or used to filter). The server talks to the official [Instapaper API v2](https://www.instapaper.com/api/2/openapi.json) through the
