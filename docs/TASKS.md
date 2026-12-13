@@ -2,14 +2,15 @@
 
 ## Context
 
-Local MCP server in Python with **FastMCP** and **stdio** transport that exposes four tools over the user's Instapaper account:
+Local MCP server in Python with **FastMCP** and **stdio** transport that exposes five tools over the user's Instapaper account:
 
 1. List unread articles.
 2. List archived articles.
 3. Add a new article, optionally with tags.
 4. Add tags to an article that is already saved.
+5. Get the highlights of a saved article.
 
-Nothing else: no folders, no archiving action (the tools only read the archive section, they never archive articles), no highlights. Tags can only be added: removing tags, renaming tags and listing articles by tag are out of scope.
+Nothing else: no folders, no archiving action (the tools only read the archive section, they never archive articles). Highlights can only be read, never created or deleted. Tags can only be added: removing tags, renaming tags and listing articles by tag are out of scope.
 
 ### API details (Instapaper API v2)
 
@@ -35,6 +36,11 @@ Nothing else: no folders, no archiving action (the tools only read the archive s
 - Minimal body: `{ "url": "https://..." }`. `title` is optional (if it is not sent, Instapaper fetches it and the response takes longer).
 - 200 response: the created `Bookmark`.
 - A URL that is already saved does NOT create a duplicate: the existing one is updated and moves to the top of the list.
+
+**Highlights — `GET /bookmarks/{id}/highlights`**
+- Response: `{ "highlights": [Highlight] }`.
+- `Highlight` fields: `id`, `bookmark_id`, `text`, `note` (may be `null`), `position` (which occurrence of `text` in the article body is highlighted, counting from 0), `time` (unix seconds).
+- In the SDK: `client.highlights.list(bookmark_id) -> list[Highlight]`.
 
 **Errors**: body `{ "error": { "code": int, "message": str } }`. Do not match on `message` (it may change).
 - 400 invalid argument · 401 invalid token · 403 application suspended or not approved · 429 rate limit (retry later) · 500 unexpected error.
@@ -172,6 +178,30 @@ Nothing else: no folders, no archiving action (the tools only read the archive s
 - Out of scope: removing or renaming tags, listing articles by tag.
 
 **Done when:** both ways of tagging work and return tags, and `uv run ruff check` and `uv run pytest` pass with no network.
+
+## Task 11 — Tool `get_article_highlights`
+
+- Goal: let the agent read the highlights the user made on an article. The agent finds the article's id with `list_unread_articles`, `list_archived_articles` or `add_article`: they already return it as `id` (the bookmark id); keep it that way, and no tool docstring calls it anything else.
+- Signature: `get_article_highlights(article_id: int) -> dict` (`article_id`, as in `add_tags_to_article`).
+- Validate `article_id > 0`, otherwise `ToolError` (same message as `add_tags_to_article`, through a shared helper).
+- Call `client.highlights.list(article_id)` and return, in the order the API gives them:
+  ```json
+  {
+    "article_id": 123,
+    "total": 2,
+    "highlights": [
+      {"id": 1, "text": "...", "note": null}
+    ]
+  }
+  ```
+  The per-highlight reduction lives in a `compact_highlight` helper next to `compact_bookmark`. The API's `position` and `time` are not exposed: they are not useful to the model. `note` is `null` when absent; `highlights` is `[]` and `total` 0 when the article has none.
+- Docstring: what it returns, where to get `article_id` (the three tools), that `note` is the user's own comment and may be null, and that it is read-only.
+- Errors as in Task 5, plus a 404 → "Article not found: check the article id." (The SDK documents 404 as "no such endpoint" and answers 400 for other unknown ids, so the real API may answer 400 for an unknown article; only 404 is mapped.)
+- Tests (no network, in-memory client, `tests/conftest.py` fixture, new file `tests/test_highlights.py`): happy path (`GET /bookmarks/{id}/highlights`, exact result without `position`/`time`, order kept), null note, empty list, `article_id` 0 and negative (no request made), 401, 404, 500, and the tool appears in `list_tools`.
+- README: the new tool and example prompts ("Show me my highlights from article 123 in Instapaper", "What did I highlight in the last article I archived?").
+- Out of scope: creating or deleting highlights, listing highlights across all articles.
+
+**Done when:** the tool returns the highlights in the shape above, and `uv run ruff check`, `uv run ruff format --check` and `uv run pytest` pass with no network.
 
 ---
 

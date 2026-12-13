@@ -5,7 +5,7 @@ Local [MCP](https://modelcontextprotocol.io) server, written in Python with
 Desktop work with your [Instapaper](https://www.instapaper.com) account over the stdio
 transport.
 
-It exposes exactly four tools:
+It exposes exactly five tools:
 
 | Tool | What it does |
 | --- | --- |
@@ -13,8 +13,9 @@ It exposes exactly four tools:
 | `list_archived_articles(limit=25, offset=0)` | Lists the articles you have archived (read and kept for reference), paginated, in the same compact shape. Deleted articles are not included, and neither are unread ones. |
 | `add_article(url, title=None, tags=None)` | Saves a page to your unread list, optionally with tags (created if they don't exist), and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top, keeps its `id` and gets the tags. |
 | `add_tags_to_article(article_id, tags)` | Adds tags to an article already saved (the `id` from the other tools), creating any tag that doesn't exist. It never removes tags. Returns `{"article_id", "tags"}`, where `tags` lists all the article's tags after the change. |
+| `get_article_highlights(article_id)` | Returns the highlights you made on an article (the `id` from the other tools): `{"article_id", "total", "highlights": [{"id", "text", "note"}]}`. `note` is your own comment on the highlight (null if none). Read-only. |
 
-That is all: no folders or highlights, no way to archive an article (archived ones can
+That is all: no folders, highlights can only be read (not created or deleted), no way to archive an article (archived ones can
 only be listed), and tags can only be added (not removed, renamed or used to filter). The server talks to the official [Instapaper API v2](https://www.instapaper.com/api/2/openapi.json) through the
 [`instapaper-api`](https://github.com/Instapaper/instapaper-api-python) SDK.
 
@@ -25,6 +26,8 @@ Once it is installed, you can ask the client things like:
 - "Save https://example.com to Instapaper."
 - "Save https://example.com to Instapaper with the tags python and ai."
 - "Tag article 123 in Instapaper with to-review."
+- "Show me my highlights from article 123 in Instapaper."
+- "What did I highlight in the last article I archived?"
 
 ## Requirements
 
@@ -142,7 +145,7 @@ uv run fastmcp dev inspector src/instapaper_mcp/server.py --project .
 
 This opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) in your
 browser. Connect with the **STDIO** transport, then use **Tools → List Tools** and call
-`list_unread_articles`, `list_archived_articles`, `add_article` or `add_tags_to_article`. If a tool answers that
+`list_unread_articles`, `list_archived_articles`, `add_article`, `add_tags_to_article` or `get_article_highlights`. If a tool answers that
 `INSTAPAPER_ACCESS_TOKEN` is missing, add it under **Environment Variables** in the Inspector's sidebar and
 reconnect.
 
@@ -169,7 +172,7 @@ Project layout:
 
 ```
 src/instapaper_mcp/
-  server.py   # FastMCP server, the four tools and the main() entry point
+  server.py   # FastMCP server, the five tools and the main() entry point
   config.py   # reads the token (INSTAPAPER_ACCESS_TOKEN, then the keyring)
   errors.py   # maps Instapaper API errors to ToolError messages
 tests/
