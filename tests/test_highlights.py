@@ -59,10 +59,8 @@ async def test_highlights_happy_path(fake_api: FakeAPI) -> None:
                 "id": 2,
                 "text": "second passage",
                 "note": "Good point",
-                "position": 1,
-                "time": 1700000002,
             },
-            {"id": 1, "text": "first passage", "note": None, "position": 0, "time": 1700000001},
+            {"id": 1, "text": "first passage", "note": None},
         ],
     }
     (request,) = fake_api.requests

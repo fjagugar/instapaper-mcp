@@ -190,14 +190,14 @@ Nothing else: no folders, no archiving action (the tools only read the archive s
     "article_id": 123,
     "total": 2,
     "highlights": [
-      {"id": 1, "text": "...", "note": null, "position": 0, "time": 1700000000}
+      {"id": 1, "text": "...", "note": null}
     ]
   }
   ```
-  The per-highlight reduction lives in a `compact_highlight` helper next to `compact_bookmark`. `note` is `null` when absent; `highlights` is `[]` and `total` 0 when the article has none.
-- Docstring: what it returns, where to get `article_id` (the three tools), that `note` is the user's own comment and may be null, that `position` tells apart repeated text, that `time` is unix seconds, and that it is read-only.
+  The per-highlight reduction lives in a `compact_highlight` helper next to `compact_bookmark`. The API's `position` and `time` are not exposed: they are not useful to the model. `note` is `null` when absent; `highlights` is `[]` and `total` 0 when the article has none.
+- Docstring: what it returns, where to get `article_id` (the three tools), that `note` is the user's own comment and may be null, and that it is read-only.
 - Errors as in Task 5, plus a 404 → "Article not found: check the article id." (The SDK documents 404 as "no such endpoint" and answers 400 for other unknown ids, so the real API may answer 400 for an unknown article; only 404 is mapped.)
-- Tests (no network, in-memory client, `tests/conftest.py` fixture, new file `tests/test_highlights.py`): happy path (`GET /bookmarks/{id}/highlights`, exact result, order kept), null note, empty list, `article_id` 0 and negative (no request made), 401, 404, 500, and the tool appears in `list_tools`.
+- Tests (no network, in-memory client, `tests/conftest.py` fixture, new file `tests/test_highlights.py`): happy path (`GET /bookmarks/{id}/highlights`, exact result without `position`/`time`, order kept), null note, empty list, `article_id` 0 and negative (no request made), 401, 404, 500, and the tool appears in `list_tools`.
 - README: the new tool and example prompts ("Show me my highlights from article 123 in Instapaper", "What did I highlight in the last article I archived?").
 - Out of scope: creating or deleting highlights, listing highlights across all articles.
 

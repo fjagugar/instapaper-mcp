@@ -55,16 +55,13 @@ def compact_bookmark(bookmark: Bookmark) -> dict[str, Any]:
 def compact_highlight(highlight: Highlight) -> dict[str, Any]:
     """Reduce a highlight to the fields the model needs.
 
-    ``note`` is the user's own comment on the highlight, or ``None``; ``position`` is
-    which occurrence of ``text`` in the article body is highlighted, counting from 0;
-    ``time`` is when it was made, in unix seconds.
+    ``note`` is the user's own comment on the highlight, or ``None``. The API's
+    ``position`` and ``time`` fields are left out: the model has no use for them.
     """
     return {
         "id": highlight.id,
         "text": highlight.text,
         "note": highlight.note,
-        "position": highlight.position,
-        "time": highlight.time,
     }
 
 
@@ -232,13 +229,10 @@ def get_article_highlights(article_id: int) -> dict[str, Any]:
             ``list_archived_articles`` or ``add_article``.
 
     Returns:
-        ``{"article_id": int, "total": int, "highlights": [{"id", "text", "note",
-        "position", "time"}]}``. ``text`` is the highlighted passage; ``note`` is the
-        user's own comment on it, or null if they wrote none; ``position`` is which
-        occurrence of ``text`` in the article is highlighted, counting from 0 (it tells
-        apart passages whose text appears more than once); ``time`` is when it was made,
-        in unix seconds. ``highlights`` is empty and ``total`` is 0 when the article has
-        no highlights.
+        ``{"article_id": int, "total": int, "highlights": [{"id", "text", "note"}]}``.
+        ``text`` is the highlighted passage; ``note`` is the user's own comment on it,
+        or null if they wrote none. ``highlights`` is empty and ``total`` is 0 when the
+        article has no highlights.
     """
     check_article_id(article_id)
     with instapaper_errors("list highlights", not_found=MSG_NOT_FOUND):
