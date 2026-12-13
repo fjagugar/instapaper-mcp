@@ -10,7 +10,7 @@ from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from instapaper import Bookmark, Instapaper
+from instapaper import Bookmark, Highlight, Instapaper
 
 from instapaper_mcp.config import ConfigError, load_token
 from instapaper_mcp.errors import MSG_NOT_FOUND, instapaper_errors
@@ -50,6 +50,28 @@ def compact_bookmark(bookmark: Bookmark) -> dict[str, Any]:
         "progress": bookmark.progress.percentage,
         "tags": [tag.name for tag in bookmark.tags],
     }
+
+
+def compact_highlight(highlight: Highlight) -> dict[str, Any]:
+    """Reduce a highlight to the fields the model needs.
+
+    ``note`` is the user's own comment on the highlight, or ``None``; ``position`` is
+    which occurrence of ``text`` in the article body is highlighted, counting from 0;
+    ``time`` is when it was made, in unix seconds.
+    """
+    return {
+        "id": highlight.id,
+        "text": highlight.text,
+        "note": highlight.note,
+        "position": highlight.position,
+        "time": highlight.time,
+    }
+
+
+def check_article_id(article_id: int) -> None:
+    """Raise ``ToolError`` unless ``article_id`` is a positive integer."""
+    if article_id <= 0:
+        raise ToolError(f"article_id must be a positive integer (got {article_id}).")
 
 
 def normalize_tag_names(tags: list[str] | None) -> list[str]:
@@ -186,8 +208,7 @@ def add_tags_to_article(article_id: int, tags: list[str]) -> dict[str, Any]:
         ``{"article_id": int, "tags": [...]}``: ``tags`` holds the names of all the
         article's tags after the change.
     """
-    if article_id <= 0:
-        raise ToolError(f"article_id must be a positive integer (got {article_id}).")
+    check_article_id(article_id)
     tag_names = normalize_tag_names(tags)
     if not tag_names:
         raise ToolError("tags must contain at least one non-empty tag name.")
@@ -196,6 +217,36 @@ def add_tags_to_article(article_id: int, tags: list[str]) -> dict[str, Any]:
     return {
         "article_id": article_id,
         "tags": [tag.name for tag in changes.tags],
+    }
+
+
+@mcp.tool
+def get_article_highlights(article_id: int) -> dict[str, Any]:
+    """Get the highlights the user made on an article saved in Instapaper.
+
+    Read-only: it never creates, changes or deletes highlights. Highlights are returned
+    in the order Instapaper gives them.
+
+    Args:
+        article_id: The article's ``id``, as returned by ``list_unread_articles``,
+            ``list_archived_articles`` or ``add_article``.
+
+    Returns:
+        ``{"article_id": int, "total": int, "highlights": [{"id", "text", "note",
+        "position", "time"}]}``. ``text`` is the highlighted passage; ``note`` is the
+        user's own comment on it, or null if they wrote none; ``position`` is which
+        occurrence of ``text`` in the article is highlighted, counting from 0 (it tells
+        apart passages whose text appears more than once); ``time`` is when it was made,
+        in unix seconds. ``highlights`` is empty and ``total`` is 0 when the article has
+        no highlights.
+    """
+    check_article_id(article_id)
+    with instapaper_errors("list highlights", not_found=MSG_NOT_FOUND):
+        highlights = get_client().highlights.list(article_id)
+    return {
+        "article_id": article_id,
+        "total": len(highlights),
+        "highlights": [compact_highlight(highlight) for highlight in highlights],
     }
 
 
