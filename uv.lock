@@ -551,6 +551,7 @@ dependencies = [
     { name = "fastmcp" },
     { name = "instapaper-api" },
     { name = "keyring" },
+    { name = "mcp" },
 ]
 
 [package.dev-dependencies]
@@ -564,6 +565,7 @@ requires-dist = [
     { name = "fastmcp", specifier = ">=4.2.8" },
     { name = "instapaper-api", specifier = ">=1.1.0" },
     { name = "keyring", specifier = ">=25.7.0" },
+    { name = "mcp", specifier = ">=2.3.0" },
 ]
 
 [package.metadata.requires-dev]
