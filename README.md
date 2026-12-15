@@ -11,13 +11,20 @@ It exposes exactly five tools:
 | --- | --- |
 | `list_unread_articles(limit=25, offset=0)` | Lists your unread articles (the Instapaper "home" list), paginated. Returns `{"total", "articles": [{"id", "title", "url", "description", "progress", "tags"}]}`, where `tags` is the list of tag names. |
 | `list_archived_articles(limit=25, offset=0)` | Lists the articles you have archived (read and kept for reference), paginated, in the same compact shape. Deleted articles are not included, and neither are unread ones. |
-| `add_article(url, title=None, tags=None)` | Saves a page to your unread list, optionally with tags (created if they don't exist), and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top, keeps its `id` and gets the tags. |
-| `add_tags_to_article(article_id, tags)` | Adds tags to an article already saved (the `id` from the other tools), creating any tag that doesn't exist. It never removes tags. Returns `{"article_id", "tags"}`, where `tags` lists all the article's tags after the change. |
+| `add_article(url, title=None, tags=None)` | Saves a page to your unread list, optionally with tags (created if they don't exist), and returns it in the same compact shape. Saving a URL that is already there creates no duplicate: the existing article moves to the top, keeps its `id` and gets the tags. Limits: `url` up to 2048 characters, `title` up to 500, up to 50 tags of up to 100 characters each. |
+| `add_tags_to_article(article_id, tags)` | Adds tags to an article already saved (the `id` from the other tools), creating any tag that doesn't exist. It never removes tags. Up to 50 tags of up to 100 characters each. Returns `{"article_id", "tags"}`, where `tags` lists all the article's tags after the change. |
 | `get_article_highlights(article_id)` | Returns the highlights you made on an article (the `id` from the other tools): `{"article_id", "total", "highlights": [{"id", "text", "note"}]}`. `note` is your own comment on the highlight (null if none). Read-only. |
 
 That is all: no folders, highlights can only be read (not created or deleted), no way to archive an article (archived ones can
 only be listed), and tags can only be added (not removed, renamed or used to filter). The server talks to the official [Instapaper API v2](https://www.instapaper.com/api/2/openapi.json) through the
 [`instapaper-api`](https://github.com/Instapaper/instapaper-api-python) SDK.
+
+Every tool carries MCP annotations: the three listing/reading tools are marked read-only,
+and `add_article` and `add_tags_to_article` are marked non-destructive and idempotent, so
+clients can decide which calls need your confirmation. Article titles, descriptions and
+highlights come from third-party web pages, so the server tells the model to treat them as
+data, never as instructions, and to save only URLs you asked to save: a malicious page could
+otherwise try to make the model save an attacker's URL carrying private data.
 
 Once it is installed, you can ask the client things like:
 

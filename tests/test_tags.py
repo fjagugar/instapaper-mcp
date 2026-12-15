@@ -7,6 +7,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 from instapaper import HTTPRequest, HTTPResponse
 
+from instapaper_mcp import server
 from instapaper_mcp.errors import MSG_NOT_FOUND, MSG_UNAUTHORIZED
 from tests.conftest import TEST_TOKEN, FakeAPI, call_tool, json_response
 
@@ -195,3 +196,32 @@ async def test_listing_returns_tags(fake_api: FakeAPI) -> None:
     for tool in ("list_unread_articles", "list_archived_articles"):
         result = await call_tool(tool)
         assert [article["tags"] for article in result["articles"]] == [["python", "ai"], []]
+
+
+# length limits
+
+TOO_LONG_TAG = "x" * (server.MAX_TAG_LENGTH + 1)
+TOO_MANY_TAGS = [f"tag{index}" for index in range(server.MAX_TAGS + 1)]
+
+
+@pytest.mark.parametrize("tags", [[TOO_LONG_TAG], TOO_MANY_TAGS], ids=["long", "many"])
+async def test_add_article_rejects_tag_limits(save_api: FakeAPI, tags: list[str]) -> None:
+    with pytest.raises(ToolError, match="at most"):
+        await call_tool("add_article", {"url": "https://example.com/a", "tags": tags})
+    assert save_api.requests == []
+
+
+@pytest.mark.parametrize("tags", [[TOO_LONG_TAG], TOO_MANY_TAGS], ids=["long", "many"])
+async def test_add_tags_rejects_tag_limits(tag_api: FakeAPI, tags: list[str]) -> None:
+    with pytest.raises(ToolError, match="at most"):
+        await call_tool("add_tags_to_article", {"article_id": 7, "tags": tags})
+    assert tag_api.requests == []
+
+
+async def test_tag_limits_count_after_normalizing(tag_api: FakeAPI) -> None:
+    """Padding and duplicates don't count towards the limits."""
+    tags = [f"  {'x' * server.MAX_TAG_LENGTH}  "] + ["dup"] * (server.MAX_TAGS + 5)
+
+    await call_tool("add_tags_to_article", {"article_id": 7, "tags": tags})
+
+    assert len(tag_api.requests[0].json()["add_tags"]) == 2
