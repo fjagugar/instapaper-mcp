@@ -3,6 +3,7 @@ name = "instapaper-mcp"
 version = "0.1.0"
 description = "MCP server (FastMCP, stdio) to list, add and tag Instapaper articles"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [
     { name = "Javier Aguadero", email = "fjagugar@gmail.com" }
