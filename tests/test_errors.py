@@ -1,4 +1,8 @@
-"""Tests for the mapping of Instapaper errors to ToolError (fake transport, no network)."""
+"""End-to-end tests: Instapaper API errors reach the model as the right ToolError.
+
+The full stack runs (tools, service, SDK adapter, real SDK on a fake transport); the
+adapter's mapping itself is unit-tested in ``test_adapter_instapaper_sdk.py``.
+"""
 
 import logging
 from typing import Any
@@ -7,7 +11,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 from instapaper import HTTPRequest, HTTPResponse, InstapaperConnectionError
 
-from instapaper_mcp.errors import (
+from instapaper_mcp.domain.errors import (
     MSG_BAD_REQUEST,
     MSG_FORBIDDEN,
     MSG_RATE_LIMITED,
@@ -106,6 +110,23 @@ async def test_network_error(fake_api: FakeAPI) -> None:
 async def test_missing_token_at_call_time(tool: str, arguments: dict[str, Any]) -> None:
     """Without a token (and no fake client) the tool fails cleanly, without network."""
     with pytest.raises(ToolError, match="INSTAPAPER_ACCESS_TOKEN"):
+        await call_tool(tool, arguments)
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "match"),
+    [
+        ("list_unread_articles", {"limit": 0}, "limit"),
+        ("add_article", {"url": "example.com"}, "http"),
+        ("add_tags_to_article", {"article_id": 0, "tags": ["x"]}, "article_id"),
+        ("get_article_highlights", {"article_id": -1}, "article_id"),
+    ],
+)
+async def test_invalid_input_reported_before_missing_token(
+    tool: str, arguments: dict[str, Any], match: str
+) -> None:
+    """Arguments are validated before the token is loaded, as they always were."""
+    with pytest.raises(ToolError, match=match):
         await call_tool(tool, arguments)
 
 

@@ -4,7 +4,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 from instapaper import HTTPRequest, HTTPResponse
 
-from instapaper_mcp import server
+from instapaper_mcp.domain import validation
 from tests.conftest import FakeAPI, call_tool, json_response
 
 pytestmark = pytest.mark.anyio
@@ -86,8 +86,8 @@ async def test_invalid_url(save_api: FakeAPI, url: str) -> None:
 @pytest.mark.parametrize(
     "arguments",
     [
-        {"url": "https://example.com/" + "a" * server.MAX_URL_LENGTH},
-        {"url": "https://example.com/a", "title": "t" * (server.MAX_TITLE_LENGTH + 1)},
+        {"url": "https://example.com/" + "a" * validation.MAX_URL_LENGTH},
+        {"url": "https://example.com/a", "title": "t" * (validation.MAX_TITLE_LENGTH + 1)},
     ],
     ids=["url", "title"],
 )
@@ -98,7 +98,7 @@ async def test_too_long_is_rejected(save_api: FakeAPI, arguments: dict) -> None:
 
 
 async def test_title_at_limit_is_accepted_after_stripping(save_api: FakeAPI) -> None:
-    title = "t" * server.MAX_TITLE_LENGTH
+    title = "t" * validation.MAX_TITLE_LENGTH
     await call_tool("add_article", {"url": "https://example.com/a", "title": f"  {title}  "})
 
     assert save_api.requests[0].json()["title"] == title

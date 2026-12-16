@@ -191,15 +191,32 @@ The tests use FastMCP's in-memory client against a fake Instapaper API and block
 access, so they need neither a token nor an internet connection. The keyring is mocked,
 so they never read your real Keychain.
 
-Project layout:
+Project layout (hexagonal, a.k.a. ports and adapters):
 
 ```
 src/instapaper_mcp/
-  server.py   # FastMCP server, the five tools and the main() entry point
-  config.py   # reads the token (INSTAPAPER_ACCESS_TOKEN, then the keyring)
-  errors.py   # maps Instapaper API errors to ToolError messages
+  server.py                 # composition root: wires adapter -> service -> tools; `mcp`, main()
+  config.py                 # reads the token (INSTAPAPER_ACCESS_TOKEN, then the keyring)
+  api/
+    tools.py                # the five MCP tools: arguments -> use cases -> dicts; errors -> ToolError
+  domain/
+    models.py               # Article, ArticlePage, Highlight, ArticleList (frozen dataclasses)
+    errors.py               # DomainError and subclasses, with the user-facing messages
+    validation.py           # input limits and normalization (URL, title, tags, ids, paging)
+    services.py             # ReadingListService: the use cases
+  ports/
+    reading_list.py         # ReadingListPort: what the domain needs from a reading-list backend
+  adapters/
+    instapaper_sdk.py       # ReadingListPort implemented with the Instapaper SDK
 tests/
 ```
+
+Dependency rule: `api -> domain <- adapters`. The domain (with the ports it defines)
+imports neither the Instapaper SDK nor FastMCP/MCP; `tests/test_architecture.py` enforces
+this. Only `adapters/` knows the SDK and only `api/` knows MCP; `server.py` is the one place
+that wires them together. To use another Instapaper library, write a new adapter
+implementing `ReadingListPort` and pass it to `ReadingListService` in `server.py`: the
+domain and the tools stay unchanged.
 
 Rules the code follows: nothing is ever written to stdout (it is the MCP channel; logs go
 to stderr), and the token never appears in logs, error messages or the repository.
