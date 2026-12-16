@@ -1,28 +1,38 @@
 """Shared fixtures: a fake Instapaper API, and guards so no test can reach the network.
 
-The real ``Instapaper`` SDK client is used, but with a fake ``transport`` that answers
-in memory, so request building and response/error parsing are exercised for real.
+The end-to-end tool tests use the real stack: the MCP tools, the domain service, the
+Instapaper SDK adapter and the real ``Instapaper`` SDK client, with only its
+``transport`` replaced by a fake that answers in memory. Request building and
+response/error parsing are therefore exercised for real.
 """
 
 import json
 import socket
+import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 import keyring
 import pytest
-from fastmcp import Client
+from fastmcp import Client, FastMCP
 from instapaper import HTTPRequest, HTTPResponse, Instapaper
 
 from instapaper_mcp import server
+from instapaper_mcp.adapters.instapaper_sdk import InstapaperSDKAdapter
+from instapaper_mcp.api.tools import create_mcp_server
 from instapaper_mcp.config import TOKEN_ENV_VAR
+from instapaper_mcp.domain.services import ReadingListService
 
 TEST_TOKEN = "secret-test-token-123"
 
 _real_get_client = server.get_client
 
 Handler = Callable[[HTTPRequest], HTTPResponse]
+
+# The app ``call_tool`` talks to: the production one (``server.mcp``) unless the
+# ``fake_api`` fixture swaps in an app wired to the fake API for the test's duration.
+_app_under_test: FastMCP = server.mcp
 
 
 @pytest.fixture
@@ -92,12 +102,17 @@ class FakeAPI:
         self.handler = lambda request: error_response(status, message)
 
 
+def build_app(api: FakeAPI) -> FastMCP:
+    """Build the MCP app the way ``server.py`` does, but on an SDK client using ``api``."""
+    client = Instapaper(TEST_TOKEN, transport=api.transport)
+    return create_mcp_server(ReadingListService(InstapaperSDKAdapter(client)))
+
+
 @pytest.fixture
 def fake_api(monkeypatch: pytest.MonkeyPatch) -> FakeAPI:
-    """Replace the server's shared Instapaper client with one backed by a ``FakeAPI``."""
+    """Make ``call_tool`` use an app whose Instapaper client is backed by a ``FakeAPI``."""
     api = FakeAPI()
-    client = Instapaper(TEST_TOKEN, transport=api.transport)
-    monkeypatch.setattr(server, "get_client", lambda: client)
+    monkeypatch.setattr(sys.modules[__name__], "_app_under_test", build_app(api))
     return api
 
 
@@ -107,6 +122,6 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
     Raises:
         ToolError: when the tool reports an error.
     """
-    async with Client(server.mcp) as client:
+    async with Client(_app_under_test) as client:
         result = await client.call_tool(name, arguments or {})
     return result.structured_content

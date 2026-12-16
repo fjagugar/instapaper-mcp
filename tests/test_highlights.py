@@ -8,7 +8,7 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 from instapaper_mcp import server
-from instapaper_mcp.errors import MSG_NOT_FOUND, MSG_TEMPORARY, MSG_UNAUTHORIZED
+from instapaper_mcp.domain.errors import MSG_NOT_FOUND, MSG_TEMPORARY, MSG_UNAUTHORIZED
 from tests.conftest import TEST_TOKEN, FakeAPI, call_tool
 
 pytestmark = pytest.mark.anyio

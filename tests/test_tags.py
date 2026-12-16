@@ -7,8 +7,8 @@ import pytest
 from fastmcp.exceptions import ToolError
 from instapaper import HTTPRequest, HTTPResponse
 
-from instapaper_mcp import server
-from instapaper_mcp.errors import MSG_NOT_FOUND, MSG_UNAUTHORIZED
+from instapaper_mcp.domain import validation
+from instapaper_mcp.domain.errors import MSG_NOT_FOUND, MSG_UNAUTHORIZED
 from tests.conftest import TEST_TOKEN, FakeAPI, call_tool, json_response
 
 pytestmark = pytest.mark.anyio
@@ -200,8 +200,8 @@ async def test_listing_returns_tags(fake_api: FakeAPI) -> None:
 
 # length limits
 
-TOO_LONG_TAG = "x" * (server.MAX_TAG_LENGTH + 1)
-TOO_MANY_TAGS = [f"tag{index}" for index in range(server.MAX_TAGS + 1)]
+TOO_LONG_TAG = "x" * (validation.MAX_TAG_LENGTH + 1)
+TOO_MANY_TAGS = [f"tag{index}" for index in range(validation.MAX_TAGS + 1)]
 
 
 @pytest.mark.parametrize("tags", [[TOO_LONG_TAG], TOO_MANY_TAGS], ids=["long", "many"])
@@ -220,7 +220,7 @@ async def test_add_tags_rejects_tag_limits(tag_api: FakeAPI, tags: list[str]) ->
 
 async def test_tag_limits_count_after_normalizing(tag_api: FakeAPI) -> None:
     """Padding and duplicates don't count towards the limits."""
-    tags = [f"  {'x' * server.MAX_TAG_LENGTH}  "] + ["dup"] * (server.MAX_TAGS + 5)
+    tags = [f"  {'x' * validation.MAX_TAG_LENGTH}  "] + ["dup"] * (validation.MAX_TAGS + 5)
 
     await call_tool("add_tags_to_article", {"article_id": 7, "tags": tags})
 
