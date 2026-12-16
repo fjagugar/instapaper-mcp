@@ -5,6 +5,10 @@ Local [MCP](https://modelcontextprotocol.io) server, written in Python with
 Desktop work with your [Instapaper](https://www.instapaper.com) account over the stdio
 transport.
 
+> **Unofficial project.** This is an independent, community project. It is not
+> affiliated with, endorsed by or sponsored by Instapaper. "Instapaper" is a trademark of
+> its owner.
+
 It exposes exactly five tools:
 
 | Tool | What it does |
@@ -35,7 +39,7 @@ Once it is installed, you can ask the client things like:
 - An Instapaper account and a personal access token (see below).
 
 ```sh
-git clone <this repository> instapaper-mcp
+git clone https://github.com/fjagugar/instapaper-mcp.git
 cd instapaper-mcp
 uv sync
 ```
@@ -156,6 +160,18 @@ for a client:
 uv run --env-file .env instapaper-mcp
 ```
 
+## Privacy and security
+
+- **Your Instapaper data goes to the AI model.** The tools return data from your
+  account (article titles, URLs, descriptions, tags, highlights and your notes on them)
+  to the MCP client, which sends it to the AI model and provider it uses. Only install
+  this server in clients whose provider you are comfortable sharing that data with.
+- **Saved pages are third-party content (prompt injection).** A malicious page could put
+  instructions in its title, description or highlighted text that try to steer the model,
+  for example to save other URLs or to tag articles. Treat tool output as untrusted,
+  review the tool calls the client asks you to approve, and if this worries you, do not
+  auto-approve this server's write tools (`add_article` and `add_tags_to_article`).
+
 ## Development
 
 ```sh
@@ -183,4 +199,7 @@ to stderr), and the token never appears in logs, error messages or the repositor
 
 ## License
 
-AGPL-3.0 — see [LICENSE](LICENSE).
+Copyright (C) 2026 Javier Aguadero
+
+This project is licensed under the GNU Affero General Public License v3.0 or (at your
+option) any later version — see [LICENSE](LICENSE).
