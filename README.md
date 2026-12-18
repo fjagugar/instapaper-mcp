@@ -193,8 +193,8 @@ The tests use FastMCP's in-memory client against a fake Instapaper API and block
 access, so they need neither a token nor an internet connection. The keyring is mocked,
 so they never read your real Keychain.
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff, the tests on Python
-3.11–3.13 and a lockfile check plus `uv build` on every pull request and push to `main`.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff, the tests and a
+lockfile check plus `uv build` on every pull request and push to `main`.
 
 Project layout (hexagonal, a.k.a. ports and adapters):
 

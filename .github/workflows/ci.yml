@@ -28,19 +28,15 @@ jobs:
       - run: uv run ruff format --check .
 
   test:
-    name: Test (Python ${{ matrix.python-version }})
+    name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
+      # No python-version input: uv uses the project's .python-version.
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: ${{ matrix.python-version }}
       - run: uv sync --locked
       - run: uv run pytest -q
 
