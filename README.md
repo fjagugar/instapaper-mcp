@@ -1,5 +1,7 @@
 # instapaper-mcp
 
+[![CI](https://github.com/fjagugar/instapaper-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fjagugar/instapaper-mcp/actions/workflows/ci.yml)
+
 Local [MCP](https://modelcontextprotocol.io) server, written in Python with
 [FastMCP](https://gofastmcp.com), that lets an MCP client such as Claude Code or Claude
 Desktop work with your [Instapaper](https://www.instapaper.com) account over the stdio
@@ -190,6 +192,9 @@ uv run pytest        # tests
 The tests use FastMCP's in-memory client against a fake Instapaper API and block network
 access, so they need neither a token nor an internet connection. The keyring is mocked,
 so they never read your real Keychain.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs ruff, the tests and a
+lockfile check plus `uv build` on every pull request and push to `main`.
 
 Project layout (hexagonal, a.k.a. ports and adapters):
 
